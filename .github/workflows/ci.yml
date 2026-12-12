@@ -83,6 +83,21 @@ jobs:
           # pre-existing backlog (tracked separately) without gating merges.
           only-new-issues: ${{ github.event_name == 'pull_request' }}
 
+  pre-commit:
+    name: Pre-commit
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      # Same hooks contributors run locally (.pre-commit-config.yaml); pinned
+      # to the version listed in AGENTS.md.
+      - name: Run pre-commit hooks
+        run: pipx run pre-commit==4.5.1 run --all-files --show-diff-on-failure
+
   build:
     name: Build
     runs-on: ubuntu-latest

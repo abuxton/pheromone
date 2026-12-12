@@ -6,10 +6,6 @@
     "speckit.tasks": true,
     "speckit.implement": true
     },
-  "chat.tools.terminal.autoApprove": {
-    ".specify/scripts/bash/": true,
-    ".specify/scripts/powershell/": true
-    },
   "window.title": "${remoteName}",
   "terminal.integrated.shellIntegration.enabled": true,
   "chat.agent.maxRequests": 256,
@@ -40,4 +36,3 @@
     "export": true
     }
 }
-
