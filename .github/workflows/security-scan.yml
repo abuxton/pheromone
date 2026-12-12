@@ -64,7 +64,10 @@ jobs:
       - name: Run gosec
         uses: securego/gosec@223e19b8856e00f02cc67804499a83f77e208f3c # v2.25.0
         with:
-          args: '-fmt sarif -out gosec-results.sarif -exclude-dir=benchmark ./...'
+          # -exclude-generated skips protobuf output (G103 unsafe in *.pb.go).
+          # -exclude mirrors linters.settings.gosec.excludes in .golangci.yml;
+          # keep the two lists in sync.
+          args: '-fmt sarif -out gosec-results.sarif -exclude-generated -exclude=G104,G115,G301,G304,G306,G601,G703 -exclude-dir=benchmark ./...'
 
       - name: Upload SARIF results
         uses: github/codeql-action/upload-sarif@0d579ffd059c29b07949a3cce3983f0780820c98 # v4.32.6
