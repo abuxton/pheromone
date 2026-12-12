@@ -164,4 +164,3 @@ Vagrant.configure("2") do |config|
     MSG
   end
 end
-

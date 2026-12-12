@@ -88,4 +88,3 @@ log "  Agent IP:       ${AGENT_IP}"
 log "  Server IP:      ${SERVER_IP}"
 log "  Management UI:  http://${SERVER_IP}:${UI_PORT}  (admin / admin)"
 log "  SSH: vagrant ssh agent-ubuntu  (or agent-debian)"
-
