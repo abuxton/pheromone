@@ -70,6 +70,14 @@ func newHandler(srv *Server) http.Handler {
 
 func doJSON(t *testing.T, h http.Handler, method, path string, body interface{}, token string) *httptest.ResponseRecorder {
 	t.Helper()
+	return doJSONFrom(t, h, "", method, path, body, token)
+}
+
+// doJSONFrom is doJSON with an explicit client RemoteAddr ("host:port"), so
+// tests simulating several clients get separate per-IP rate-limit buckets.
+// An empty remoteAddr keeps the httptest default.
+func doJSONFrom(t *testing.T, h http.Handler, remoteAddr, method, path string, body interface{}, token string) *httptest.ResponseRecorder {
+	t.Helper()
 	var buf *bytes.Buffer
 	if body != nil {
 		b, _ := json.Marshal(body)
@@ -83,6 +91,9 @@ func doJSON(t *testing.T, h http.Handler, method, path string, body interface{},
 	}
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	if remoteAddr != "" {
+		req.RemoteAddr = remoteAddr
 	}
 	rr := httptest.NewRecorder()
 	h.ServeHTTP(rr, req)
@@ -465,6 +476,76 @@ func TestHandleConnections(t *testing.T) {
 }
 
 /* ── Users (admin only) ── */
+
+// TestHandleGroups_WritesRequireAdmin verifies that only admins can create,
+// update or delete groups, while every authenticated role can still read them.
+// Groups carry membership and twin-namespace data used for access control
+// (ADR-015), so lower roles must not be able to modify them.
+func TestHandleGroups_WritesRequireAdmin(t *testing.T) {
+	srv := newTestServer(t)
+	h := newHandler(srv)
+	adminTok := login(t, h, "admin", "admin")
+
+	for _, u := range []CreateUserRequest{
+		{Username: "op", Password: "pass123!", Role: "operator"},
+		{Username: "ag", Password: "pass123!", Role: "agent"},
+	} {
+		if rr := doJSON(t, h, http.MethodPost, "/api/v1/users", u, adminTok); rr.Code != http.StatusCreated {
+			t.Fatalf("create user %s: expected 201, got %d: %s", u.Username, rr.Code, rr.Body.String())
+		}
+	}
+
+	rr := doJSON(t, h, http.MethodGet, "/api/v1/groups", nil, adminTok)
+	var groups []*Group
+	if err := json.NewDecoder(rr.Body).Decode(&groups); err != nil || len(groups) == 0 {
+		t.Fatalf("expected seeded groups, err=%v len=%d", err, len(groups))
+	}
+	gid, origName := groups[0].ID, groups[0].Name
+
+	// Each role acts as a separate client so the per-IP rate limiter (burst 20)
+	// does not interfere with the authorization assertions.
+	tokens := map[string]string{
+		"observer": login(t, h, "viewer", "viewer123"),
+		"operator": login(t, h, "op", "pass123!"),
+		"agent":    login(t, h, "ag", "pass123!"),
+	}
+	addrs := map[string]string{"observer": "198.51.100.1:1234", "operator": "198.51.100.2:1234", "agent": "198.51.100.3:1234"}
+	for role, tok := range tokens {
+		addr := addrs[role]
+		t.Run(role, func(t *testing.T) {
+			for _, path := range []string{"/api/v1/groups", "/api/v1/groups/" + gid} {
+				if rr := doJSONFrom(t, h, addr, http.MethodGet, path, nil, tok); rr.Code != http.StatusOK {
+					t.Errorf("GET %s: expected 200, got %d", path, rr.Code)
+				}
+			}
+			writes := []struct {
+				method, path string
+				body         interface{}
+			}{
+				{http.MethodPost, "/api/v1/groups", CreateGroupRequest{Name: "Rogue", Type: "agents"}},
+				{http.MethodPut, "/api/v1/groups/" + gid, UpdateGroupRequest{Name: "hijacked", Members: []string{role}}},
+				{http.MethodDelete, "/api/v1/groups/" + gid, nil},
+			}
+			for _, w := range writes {
+				if rr := doJSONFrom(t, h, addr, w.method, w.path, w.body, tok); rr.Code != http.StatusForbidden {
+					t.Errorf("%s %s: expected 403, got %d: %s", w.method, w.path, rr.Code, rr.Body.String())
+				}
+			}
+		})
+	}
+
+	rr = doJSONFrom(t, h, "198.51.100.9:1234", http.MethodGet, "/api/v1/groups/"+gid, nil, adminTok)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("group %s should still exist, got %d", gid, rr.Code)
+	}
+	var g Group
+	if err := json.NewDecoder(rr.Body).Decode(&g); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if g.Name != origName {
+		t.Errorf("group was modified by a non-admin: name %q, want %q", g.Name, origName)
+	}
+}
 
 func TestHandleUsers_AdminAccess(t *testing.T) {
 	srv := newTestServer(t)

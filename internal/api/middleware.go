@@ -83,6 +83,21 @@ func requireRole(minRole string, next http.Handler) http.Handler {
 	})
 }
 
+// requireRoleForWrite applies requireRole to state-changing requests only.
+// Safe methods (GET, HEAD, OPTIONS) pass through, so every authenticated role
+// can read the resource while writes need at least minRole.
+func requireRoleForWrite(minRole string, next http.Handler) http.Handler {
+	guarded := requireRole(minRole, next)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet, http.MethodHead, http.MethodOptions:
+			next.ServeHTTP(w, r)
+		default:
+			guarded.ServeHTTP(w, r)
+		}
+	})
+}
+
 // corsMiddleware adds CORS headers based on the server's allowed origins list.
 func (s *Server) corsMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

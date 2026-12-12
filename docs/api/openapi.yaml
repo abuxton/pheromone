@@ -370,7 +370,7 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
     post:
-      summary: Create a new group
+      summary: Create a new group (admin only)
       operationId: createGroup
       tags: [groups]
       requestBody:
@@ -390,6 +390,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "405":
           $ref: "#/components/responses/MethodNotAllowed"
         "413":
@@ -420,7 +422,7 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
     put:
-      summary: Update a group
+      summary: Update a group (admin only)
       operationId: updateGroup
       tags: [groups]
       parameters:
@@ -442,6 +444,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "405":
@@ -451,7 +455,7 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
     delete:
-      summary: Delete a group
+      summary: Delete a group (admin only)
       operationId: deleteGroup
       tags: [groups]
       parameters:
@@ -461,6 +465,8 @@ paths:
           description: Group deleted
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "405":

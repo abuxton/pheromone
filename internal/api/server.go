@@ -573,8 +573,10 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/v1/twins", s.handleTwins)
 	mux.HandleFunc("/api/v1/twins/", s.routeTwin)
 	mux.HandleFunc("/api/v1/skills", s.handleSkills)
-	mux.HandleFunc("/api/v1/groups", s.handleGroups)
-	mux.HandleFunc("/api/v1/groups/", s.handleGroup)
+	// Groups hold membership and twin-namespace data for access control
+	// (ADR-015): any authenticated role may read them, only admins may change them.
+	mux.HandleFunc("/api/v1/groups", requireRoleForWrite("admin", http.HandlerFunc(s.handleGroups)).ServeHTTP)
+	mux.HandleFunc("/api/v1/groups/", requireRoleForWrite("admin", http.HandlerFunc(s.handleGroup)).ServeHTTP)
 	mux.HandleFunc("/api/v1/changesets", s.handleChangesets)
 	mux.HandleFunc("/api/v1/changesets/", s.handleChangeset)
 	mux.HandleFunc("/api/v1/connections", s.handleConnections)
