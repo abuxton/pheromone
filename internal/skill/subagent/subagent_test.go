@@ -357,3 +357,24 @@ func TestSubagentSkill_WaitContextCancelled(t *testing.T) {
 		t.Error("expected error when wait context is cancelled")
 	}
 }
+
+// TestSpawnSubagent_ReleasesContextOnCompletion verifies the child context is
+// cancelled once the task returns normally, so it does not stay attached to
+// the parent context until the parent ends.
+func TestSpawnSubagent_ReleasesContextOnCompletion(t *testing.T) {
+	s := subagent.NewSubagentSkill()
+	ctxCh := make(chan context.Context, 1)
+	id, err := s.SpawnSubagent(context.Background(), "noop", nil, func(ctx context.Context) ([]string, error) {
+		ctxCh <- ctx
+		return nil, nil
+	})
+	if err != nil {
+		t.Fatalf("SpawnSubagent: %v", err)
+	}
+	child := <-ctxCh
+	select {
+	case <-child.Done():
+	case <-time.After(2 * time.Second):
+		t.Fatalf("child context of %s not cancelled after task completed", id)
+	}
+}

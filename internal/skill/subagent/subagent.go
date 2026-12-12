@@ -143,7 +143,7 @@ func (s *SubagentSkill) SpawnSubagent(parentCtx context.Context, taskSpec string
 	s.mu.Lock()
 	s.seq++
 	id := fmt.Sprintf("subagent-%d", s.seq)
-	childCtx, cancel := context.WithCancel(parentCtx)
+	childCtx, cancel := context.WithCancel(parentCtx) // #nosec G118 -- cancel is deferred in the task goroutine below and kept for CancelSubagent
 	resultCh := make(chan SubagentResult, 1)
 	doneCh := make(chan struct{})
 	r := &record{
@@ -168,7 +168,12 @@ func (s *SubagentSkill) SpawnSubagent(parentCtx context.Context, taskSpec string
 		slog.Int("twin_count", len(twinIDsCopy)),
 	)
 
-	go s.run(id, childCtx, taskFn, resultCh, doneCh)
+	// Release the child context once the task returns. CancelSubagent and
+	// ReapOrphans may also call cancel earlier; CancelFunc is idempotent.
+	go func() {
+		defer cancel()
+		s.run(id, childCtx, taskFn, resultCh, doneCh)
+	}()
 	return id, nil
 }
 

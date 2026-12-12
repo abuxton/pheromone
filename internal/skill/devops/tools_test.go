@@ -270,3 +270,35 @@ func TestDevOpsToolSkill_UnknownAction(t *testing.T) {
 		t.Error("expected error for unknown action type")
 	}
 }
+
+// ---------------------------------------------------------------------------
+// Argument validation: values chosen by the reasoning engine must not be able
+// to inject command-line options (leading "-") or shell syntax into the
+// package, service and git tools. Validation fails before anything executes.
+// ---------------------------------------------------------------------------
+
+func TestDevOpsToolSkill_RejectsOptionInjection(t *testing.T) {
+	cases := []struct {
+		name   string
+		action string
+		params map[string]string
+	}{
+		{"package-install option", "package-install", map[string]string{"packages": "-o APT::Get::AllowUnauthenticated=true curl", "package_manager": "apt-get"}},
+		{"package-remove option", "package-remove", map[string]string{"packages": "--purge nginx", "package_manager": "apt-get"}},
+		{"package shell metachar", "package-install", map[string]string{"packages": "curl;reboot", "package_manager": "apt-get"}},
+		{"service-restart option", "service-restart", map[string]string{"service": "--help", "manager": "systemd"}},
+		{"service-status option", "service-status", map[string]string{"service": "-H evil-host", "manager": "systemd"}},
+		{"service shell metachar", "service-restart", map[string]string{"service": "nginx$(id)", "manager": "docker"}},
+		{"git-push branch option", "git-push", map[string]string{"repo_path": ".", "branch": "--receive-pack=touch /tmp/x"}},
+		{"git-push remote option", "git-push", map[string]string{"repo_path": ".", "remote": "--exec=id", "branch": "main"}},
+		{"git-clone url option", "git-clone", map[string]string{"url": "--upload-pack=touch /tmp/x", "dest": "out"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := newSkill().Execute(context.Background(), &skill.Observations{}, execAction(tc.action, tc.params))
+			if err == nil || !strings.Contains(err.Error(), "invalid") {
+				t.Fatalf("expected validation error, got %v", err)
+			}
+		})
+	}
+}
