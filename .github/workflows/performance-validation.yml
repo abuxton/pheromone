@@ -1,24 +1,9 @@
 name: ADR-002 Performance Validation
 
 on:
-  push:
-    branches:
-      - main
-      - 'copilot/**'
-    paths:
-      - 'internal/**'
-      - 'benchmark/**'
-      - 'go.mod'
-      - 'go.sum'
-      - '.github/workflows/performance-validation.yml'
-  pull_request:
-    branches:
-      - main
-    paths:
-      - 'internal/**'
-      - 'benchmark/**'
-      - 'go.mod'
-      - 'go.sum'
+  # Manual only: the ADR-002 spike is complete and this suite needs a live
+  # etcd service, so it no longer runs on every push or pull request.
+  workflow_dispatch:
 
 jobs:
   validate-offline:
