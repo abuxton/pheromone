@@ -2,12 +2,15 @@ version: "2"
 
 run:
   timeout: 5m
-  go: "1.25"
+  go: "1.26"
 
 formatters:
   enable:
     - gofmt
     - goimports
+  exclusions:
+    paths:
+      - benchmark/
 
 linters:
   enable:
@@ -88,6 +91,9 @@ linters:
         - "(io.Closer).Close"
 
   exclusions:
+    # Heavy spike/benchmark package (replaces the v1 --exclude-dirs flag).
+    paths:
+      - benchmark/
     rules:
       - path: _test\.go
         linters:
