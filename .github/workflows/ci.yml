@@ -2,11 +2,11 @@ name: CI
 
 on:
   push:
+    # main only: branch work is covered by the pull_request trigger. Running
+    # both on a branch posts duplicate check names (e.g. two 'Lint' results)
+    # on the same commit, which makes required status checks ambiguous.
     branches:
       - main
-      - 'feature/**'
-      - 'bugfix/**'
-      - 'copilot/**'
     paths:
       - '**/*.go'
       - 'go.mod'
