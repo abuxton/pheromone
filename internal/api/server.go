@@ -301,7 +301,16 @@ func (s *Server) Seed() {
 		s.connections[c.ID] = c
 	}
 
-	// Seed demo reasoning traces for ADR-019 observability.
+	s.seedDemoTraces(now)
+
+	// Update Prometheus gauges to reflect seeded state.
+	s.syncMetrics()
+
+	s.ready.Store(true)
+}
+
+// seedDemoTraces emits demo reasoning traces for ADR-019 observability.
+func (s *Server) seedDemoTraces(now time.Time) {
 	seedTraces := []skill.ReasonerTrace{
 		{
 			Timestamp:  now.Add(-4 * time.Minute),
@@ -373,11 +382,6 @@ func (s *Server) Seed() {
 	for _, tr := range seedTraces {
 		s.traceStore.Emit(tr)
 	}
-
-	// Update Prometheus gauges to reflect seeded state.
-	s.syncMetrics()
-
-	s.ready.Store(true)
 }
 
 // syncMetrics updates the Prometheus gauges from the current in-memory state.

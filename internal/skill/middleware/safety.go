@@ -80,7 +80,7 @@ type IaCPRSafetyNet struct {
 	// SignificantActions is the set of action types that trigger PR creation.
 	// Defaults to {"apply-config", "commit-sandbox", "apply-twin-model"}.
 	SignificantActions map[string]struct{}
-	log               *slog.Logger
+	log                *slog.Logger
 }
 
 // NewIaCPRSafetyNet creates an IaCPRSafetyNet with default significant action types.
@@ -200,6 +200,15 @@ type ActionRollbackMiddleware struct {
 	RollbackSuccesses int
 }
 
+// rollbackFailure wraps both the rollback error and the original action error
+// so callers can errors.Is/As either. A nil original keeps the previous text.
+func rollbackFailure(rollbackErr, original error) error {
+	if original == nil {
+		return fmt.Errorf("rollback also failed: rollback=%w; original=<nil>", rollbackErr)
+	}
+	return fmt.Errorf("rollback also failed: rollback=%w; original=%w", rollbackErr, original)
+}
+
 // NewActionRollbackMiddleware creates an ActionRollbackMiddleware with the given rollback function.
 // If rollbackFn is nil, a no-op rollback is used.
 func NewActionRollbackMiddleware(rollbackFn RollbackFunc) *ActionRollbackMiddleware {
@@ -232,7 +241,7 @@ func (m *ActionRollbackMiddleware) OnActionFailed(ctx context.Context, failed Ac
 		return ActionExecution{
 			Action:     failed.Action,
 			Outcome:    ActionOutcomeFailure,
-			Error:      fmt.Errorf("rollback also failed: rollback=%w; original=%v", err, failed.Error),
+			Error:      rollbackFailure(err, failed.Error),
 			ExecutedAt: failed.ExecutedAt,
 			TwinID:     failed.TwinID,
 		}

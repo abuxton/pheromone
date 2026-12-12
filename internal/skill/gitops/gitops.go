@@ -333,11 +333,11 @@ func (b *GitBackend) CloneIaCRepo(ctx context.Context, repoURL string) (*Workspa
 // ApplyTwinModelToIaC writes the desired twin state as a YAML file in the workspace.
 func (b *GitBackend) ApplyTwinModelToIaC(_ context.Context, ws *Workspace, model *skill.TwinModel) ([]string, error) {
 	var sb strings.Builder
-	sb.WriteString(fmt.Sprintf("# Pheromone twin model: %s (v%s)\n", model.TwinID, model.Version))
+	fmt.Fprintf(&sb, "# Pheromone twin model: %s (v%s)\n", model.TwinID, model.Version)
 	sb.WriteString("state:\n")
 	changed := make([]string, 0, len(model.State))
 	for k, v := range model.State {
-		sb.WriteString(fmt.Sprintf("  %s: %q\n", k, v))
+		fmt.Fprintf(&sb, "  %s: %q\n", k, v)
 		changed = append(changed, k)
 	}
 
