@@ -17,6 +17,7 @@ Agent operating guide for `pheromone`. Keep this file concise, executable, and p
 
 | Area | Path | Notes |
 |------|------|-------|
+| Roadmap | `.specify/memory/plan-004-roadmap.md` | Milestones M0–M3, sequencing, dependencies, decisions |
 | ADR index | `docs/adr/INDEX.md` | Architecture decisions and rationale |
 | Constitution | `.specify/memory/constitution.md` | Non-negotiable project principles |
 | Core Go code | `internal/` | Main implementation |
@@ -95,6 +96,7 @@ Placeholder-only skills (do not use as authoritative guidance):
 
 ## Primary References
 
+- `./.specify/memory/plan-004-roadmap.md` (current delivery plan; GitHub milestones M0–M3)
 - `./.specify/memory/constitution.md`
 - `./docs/adr/INDEX.md`
 - `./summary.md`
