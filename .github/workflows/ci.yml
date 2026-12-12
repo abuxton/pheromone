@@ -21,17 +21,6 @@ on:
   pull_request:
     branches:
       - main
-    paths:
-      - '**/*.go'
-      - 'go.mod'
-      - 'go.sum'
-      - '.proto/**'
-      - 'buf.gen.yaml'
-      - 'buf.yaml'
-      - '.golangci.yml'
-      - 'ui/**'
-      - 'twin-models/**'
-      - '.github/workflows/ci.yml'
 
 permissions:
   contents: read
@@ -110,6 +99,7 @@ jobs:
         run: |
           CGO_ENABLED=0 go build -trimpath -ldflags '-s -w' ./cmd/pheromone-agent/...
           CGO_ENABLED=0 go build -trimpath -ldflags '-s -w' ./cmd/pheromone-server/...
+          CGO_ENABLED=0 go build -trimpath -ldflags '-s -w' ./cmd/pheromone-ctl/...
 
       - name: Verify modules
         run: go mod verify
