@@ -14,13 +14,6 @@ on:
   pull_request:
     branches:
       - main
-    paths:
-      - '**/*.go'
-      - 'go.mod'
-      - 'go.sum'
-      - '.proto/**'
-      - 'ui/**'
-      - '.github/workflows/codeql.yml'
   schedule:
     - cron: '0 9 * * 1'
 
