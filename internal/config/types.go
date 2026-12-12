@@ -237,6 +237,13 @@ type UIConfig struct {
 	// AllowedOrigins lists CORS allowed origins. Default: ["*"] (all origins).
 	AllowedOrigins []string `json:"allowed_origins,omitempty" yaml:"allowed_origins,omitempty"`
 
+	// TrustedProxies lists reverse proxies (IP addresses or CIDR ranges, e.g.
+	// "10.0.0.0/8") whose X-Forwarded-For header is believed. The header is
+	// ignored for all other peers. Default: empty (X-Forwarded-For ignored).
+	// Set this when the server runs behind a load balancer or ingress so that
+	// per-client rate limiting sees the real client address.
+	TrustedProxies []string `json:"trusted_proxies,omitempty" yaml:"trusted_proxies,omitempty"`
+
 	// TLS configures HTTPS for the management UI. When TLS.Enabled is false
 	// (the default), the server listens on plain HTTP.
 	TLS UITLSConfig `json:"tls,omitempty" yaml:"tls,omitempty"`

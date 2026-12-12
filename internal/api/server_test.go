@@ -11,6 +11,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"math/big"
 	"net"
 	"net/http"
@@ -1058,28 +1059,59 @@ func TestRateLimitMiddleware_BlocksWhenExhausted(t *testing.T) {
 
 /* ── clientIP helper ── */
 
-func TestClientIP_RemoteAddr(t *testing.T) {
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
-	req.RemoteAddr = "192.0.2.1:12345"
-	if got := clientIP(req); got != "192.0.2.1" {
-		t.Errorf("expected 192.0.2.1, got %q", got)
+// TestClientIP covers X-Forwarded-For handling. The header is only honoured
+// when the direct peer is a configured trusted proxy; the client address is
+// then the rightmost entry that is not itself a trusted proxy, so a client
+// cannot choose its own rate-limit key by sending a forged header.
+func TestClientIP(t *testing.T) {
+	cases := []struct {
+		name    string
+		trusted []string
+		remote  string
+		xff     string
+		want    string
+	}{
+		{"no xff", nil, "192.0.2.1:12345", "", "192.0.2.1"},
+		{"xff ignored without trusted proxies", nil, "192.0.2.1:12345", "203.0.113.5", "192.0.2.1"},
+		{"xff ignored from untrusted peer", []string{"10.0.0.0/8"}, "192.0.2.1:12345", "203.0.113.5", "192.0.2.1"},
+		{"trusted peer single hop", []string{"10.0.0.2"}, "10.0.0.2:443", "203.0.113.5", "203.0.113.5"},
+		{"trusted chain", []string{"10.0.0.0/8"}, "10.0.0.2:443", "203.0.113.5, 10.0.0.1", "203.0.113.5"},
+		{"forged leftmost entry ignored", []string{"10.0.0.0/8"}, "10.0.0.2:443", "1.2.3.4, 198.51.100.7", "198.51.100.7"},
+		{"malformed entry falls back to peer", []string{"10.0.0.0/8"}, "10.0.0.2:443", "not-an-ip", "10.0.0.2"},
+		{"all entries trusted", []string{"10.0.0.0/8"}, "10.0.0.2:443", "10.0.0.5, 10.0.0.1", "10.0.0.5"},
+		{"ipv6 trusted peer", []string{"2001:db8::/32"}, "[2001:db8::1]:443", "2001:db8:ffff::9, 203.0.113.5", "203.0.113.5"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := New(config.UIConfig{TrustedProxies: tc.trusted}, nil)
+			req := httptest.NewRequest(http.MethodGet, "/", nil)
+			req.RemoteAddr = tc.remote
+			if tc.xff != "" {
+				req.Header.Set("X-Forwarded-For", tc.xff)
+			}
+			if got := srv.clientIP(req); got != tc.want {
+				t.Errorf("clientIP = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 
-func TestClientIP_XForwardedFor_Single(t *testing.T) {
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
-	req.Header.Set("X-Forwarded-For", "203.0.113.5")
-	if got := clientIP(req); got != "203.0.113.5" {
-		t.Errorf("expected 203.0.113.5, got %q", got)
+// TestRateLimit_ForgedXFFDoesNotBypass verifies that a client rotating forged
+// X-Forwarded-For values still shares one rate-limit bucket (burst 20).
+func TestRateLimit_ForgedXFFDoesNotBypass(t *testing.T) {
+	srv := newTestServer(t)
+	h := newHandler(srv)
+	limited := false
+	for i := 0; i < 40 && !limited; i++ {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/health", nil)
+		req.RemoteAddr = "192.0.2.50:5555"
+		req.Header.Set("X-Forwarded-For", fmt.Sprintf("203.0.113.%d", i))
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, req)
+		limited = rr.Code == http.StatusTooManyRequests
 	}
-}
-
-func TestClientIP_XForwardedFor_Chain(t *testing.T) {
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
-	req.Header.Set("X-Forwarded-For", "203.0.113.5, 10.0.0.1, 10.0.0.2")
-	// leftmost entry is the originating client
-	if got := clientIP(req); got != "203.0.113.5" {
-		t.Errorf("expected 203.0.113.5, got %q", got)
+	if !limited {
+		t.Fatal("expected 429 after the burst; forged X-Forwarded-For bypassed the rate limiter")
 	}
 }
 

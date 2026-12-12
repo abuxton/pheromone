@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"strings"
 	"sync"
@@ -46,6 +47,10 @@ type Server struct {
 	connections map[string]*Connection
 	apiKeys     map[string]*apiKeyRecord // keyed by key ID
 	auditLog    []*AuditEntry
+
+	// trustedProxies are the peers whose X-Forwarded-For header is believed
+	// (ui.trusted_proxies). Empty means the header is ignored.
+	trustedProxies []netip.Prefix
 
 	// traceStore holds the per-agent reasoning trace ring buffer (ADR-019).
 	traceStore *skill.TraceStore
@@ -90,6 +95,14 @@ func New(cfg config.UIConfig, log *slog.Logger) *Server {
 		eventClients: make(map[chan []byte]struct{}),
 		traceStore:   skill.NewTraceStore(100),
 	}
+
+	// Invalid entries are rejected by config.ValidateUIConfig at load time; if
+	// one slips through (e.g. a programmatic config), it is skipped and logged.
+	proxies, err := config.ParseTrustedProxies(cfg.TrustedProxies)
+	if err != nil {
+		log.Warn("ignoring invalid ui.trusted_proxies entries", "error", err)
+	}
+	s.trustedProxies = proxies
 
 	// Index configured users by lowercase username.
 	for i := range cfg.Users {

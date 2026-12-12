@@ -118,6 +118,10 @@ func ValidateUIConfig(cfg *UIConfig) error {
 		usernames[u.Username] = i
 	}
 
+	if _, err := ParseTrustedProxies(cfg.TrustedProxies); err != nil {
+		errs = append(errs, "ui.trusted_proxies: "+err.Error())
+	}
+
 	if tlsErrs := validateUITLSConfig(&cfg.TLS); len(tlsErrs) > 0 {
 		errs = append(errs, tlsErrs...)
 	}

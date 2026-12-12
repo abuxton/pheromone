@@ -3,6 +3,7 @@ package config_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -717,5 +718,38 @@ func TestValidateUIConfig_TLS_OSCertStoreAndCABundle_Conflict(t *testing.T) {
 	}
 	if err := config.ValidateUIConfig(&cfg); err == nil {
 		t.Fatal("expected error when both use_os_cert_store and ca_bundle_file are set")
+	}
+}
+
+func TestParseTrustedProxies(t *testing.T) {
+	got, err := config.ParseTrustedProxies([]string{"10.0.0.0/8", "192.0.2.7", " 2001:db8::/32 ", "::ffff:198.51.100.1"})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	want := []string{"10.0.0.0/8", "192.0.2.7/32", "2001:db8::/32", "198.51.100.1/32"}
+	if len(got) != len(want) {
+		t.Fatalf("got %d prefixes, want %d", len(got), len(want))
+	}
+	for i := range want {
+		if got[i].String() != want[i] {
+			t.Errorf("prefix[%d] = %s, want %s", i, got[i], want[i])
+		}
+	}
+	_, err = config.ParseTrustedProxies([]string{"10.0.0.0/8", "nonsense", "300.1.1.1"})
+	if err == nil || !strings.Contains(err.Error(), "nonsense") || !strings.Contains(err.Error(), "300.1.1.1") {
+		t.Errorf("expected error naming both invalid entries, got %v", err)
+	}
+}
+
+func TestValidateUIConfig_TrustedProxies(t *testing.T) {
+	cfg := validUIConfig()
+	cfg.TrustedProxies = []string{"10.0.0.0/8", "192.0.2.7"}
+	if err := config.ValidateUIConfig(&cfg); err != nil {
+		t.Fatalf("valid trusted_proxies rejected: %v", err)
+	}
+	cfg.TrustedProxies = []string{"not-a-cidr"}
+	err := config.ValidateUIConfig(&cfg)
+	if err == nil || !strings.Contains(err.Error(), "ui.trusted_proxies") {
+		t.Fatalf("expected ui.trusted_proxies error, got %v", err)
 	}
 }
