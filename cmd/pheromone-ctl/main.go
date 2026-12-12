@@ -221,7 +221,7 @@ func runLogout(c *client, args []string) int {
 		}
 		return 1
 	}
-	if err := c.delete("/api/v1/auth/logout", nil); err != nil {
+	if err := c.delete("/api/v1/auth/logout"); err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		return 1
 	}
@@ -708,7 +708,7 @@ func runGroupsDelete(c *client, args []string) int {
 	}
 	id := fs.Arg(0)
 
-	if err := c.delete("/api/v1/groups/"+id, nil); err != nil {
+	if err := c.delete("/api/v1/groups/" + id); err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		return 1
 	}
@@ -1011,7 +1011,7 @@ func runUsersDelete(c *client, args []string) int {
 	}
 	username := fs.Arg(0)
 
-	if err := c.delete("/api/v1/users/"+username, nil); err != nil {
+	if err := c.delete("/api/v1/users/" + username); err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		return 1
 	}
@@ -1131,7 +1131,7 @@ func runAPIKeysDelete(c *client, args []string) int {
 	username := fs.Arg(0)
 	keyID := fs.Arg(1)
 
-	if err := c.delete("/api/v1/users/"+username+"/api-keys/"+keyID, nil); err != nil {
+	if err := c.delete("/api/v1/users/" + username + "/api-keys/" + keyID); err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		return 1
 	}

@@ -84,7 +84,7 @@ type record struct {
 	cancel    context.CancelFunc
 	resultCh  chan SubagentResult
 	result    *SubagentResult // stored after completion so Wait is idempotent
-	done      chan struct{}    // closed when the subagent finishes
+	done      chan struct{}   // closed when the subagent finishes
 	spawnedAt time.Time
 }
 

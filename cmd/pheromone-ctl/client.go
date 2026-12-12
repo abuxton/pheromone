@@ -128,9 +128,9 @@ func (c *client) put(path string, body, out interface{}) error {
 	return c.do(http.MethodPut, path, body, out)
 }
 
-// delete performs a DELETE request.
-func (c *client) delete(path string, out interface{}) error {
-	return c.do(http.MethodDelete, path, nil, out)
+// delete performs a DELETE request; response bodies are ignored.
+func (c *client) delete(path string) error {
+	return c.do(http.MethodDelete, path, nil, nil)
 }
 
 // printOutput prints v to stdout in the requested format (json, yaml, or table).
@@ -170,6 +170,38 @@ func newTabWriter() *tabwriter.Writer {
 	return tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 }
 
+// table renders aligned rows to stdout. It keeps the first write error so the
+// row helpers stay terse, and flush reports it the same way printOutput
+// reports JSON/YAML encoding errors.
+type table struct {
+	tw  *tabwriter.Writer
+	err error
+}
+
+// newTable starts a table with a tab-separated header line.
+func newTable(header string) *table {
+	tbl := &table{tw: newTabWriter()}
+	tbl.row("%s\n", header)
+	return tbl
+}
+
+// row writes one formatted line unless an earlier write failed.
+func (tbl *table) row(format string, args ...interface{}) {
+	if tbl.err == nil {
+		_, tbl.err = fmt.Fprintf(tbl.tw, format, args...)
+	}
+}
+
+// flush writes the buffered table and reports any write error on stderr.
+func (tbl *table) flush() {
+	if tbl.err == nil {
+		tbl.err = tbl.tw.Flush()
+	}
+	if tbl.err != nil {
+		fmt.Fprintf(os.Stderr, "error: write table: %v\n", tbl.err)
+	}
+}
+
 // fmtTime formats a time.Time as a short human-readable string.
 func fmtTime(t time.Time) string {
 	if t.IsZero() {
@@ -191,96 +223,88 @@ func fmtTime(t time.Time) string {
 // printAgentsTable renders a slice of agents as a table.
 func printAgentsTable(v interface{}) {
 	agents, _ := v.([]agentRow)
-	tw := newTabWriter()
-	fmt.Fprintln(tw, "ID\tNAME\tTYPE\tSTATUS\tHOSTNAME\tLAST SEEN")
+	tbl := newTable("ID\tNAME\tTYPE\tSTATUS\tHOSTNAME\tLAST SEEN")
 	for _, a := range agents {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n",
+		tbl.row("%s\t%s\t%s\t%s\t%s\t%s\n",
 			a.ID, a.Name, a.Type, a.Status, a.Hostname, fmtTime(a.LastSeen))
 	}
-	tw.Flush()
+	tbl.flush()
 }
 
 // printTwinsTable renders a slice of twins as a table.
 func printTwinsTable(v interface{}) {
 	twins, _ := v.([]twinRow)
-	tw := newTabWriter()
-	fmt.Fprintln(tw, "ID\tNAME\tTYPE\tSTATE\tAGENT\tVERSION\tLAST HEARTBEAT")
+	tbl := newTable("ID\tNAME\tTYPE\tSTATE\tAGENT\tVERSION\tLAST HEARTBEAT")
 	for _, t := range twins {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%d\t%s\n",
+		tbl.row("%s\t%s\t%s\t%s\t%s\t%d\t%s\n",
 			t.ID, t.Name, t.Type, t.State, t.AgentID, t.ConfigVersion, fmtTime(t.LastHeartbeat))
 	}
-	tw.Flush()
+	tbl.flush()
 }
 
 // printSkillsTable renders a slice of skills as a table.
 func printSkillsTable(v interface{}) {
 	skills, _ := v.([]skillRow)
-	tw := newTabWriter()
-	fmt.Fprintln(tw, "NAME\tVERSION\tMIN TWIN LEVEL\tAGENT COUNT\tDESCRIPTION")
+	tbl := newTable("NAME\tVERSION\tMIN TWIN LEVEL\tAGENT COUNT\tDESCRIPTION")
 	for _, s := range skills {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%d\t%s\n",
+		tbl.row("%s\t%s\t%s\t%d\t%s\n",
 			s.Name, s.Version, s.MinTwinLevel, s.AgentCount, s.Description)
 	}
-	tw.Flush()
+	tbl.flush()
 }
 
 // printGroupsTable renders a slice of groups as a table.
 func printGroupsTable(v interface{}) {
 	groups, _ := v.([]groupRow)
-	tw := newTabWriter()
-	fmt.Fprintln(tw, "ID\tNAME\tTYPE\tMEMBERS\tNAMESPACE\tDESCRIPTION")
+	tbl := newTable("ID\tNAME\tTYPE\tMEMBERS\tNAMESPACE\tDESCRIPTION")
 	for _, g := range groups {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%d\t%s\t%s\n",
+		tbl.row("%s\t%s\t%s\t%d\t%s\t%s\n",
 			g.ID, g.Name, g.Type, len(g.Members), g.TwinNamespace, g.Description)
 	}
-	tw.Flush()
+	tbl.flush()
 }
 
 // printChangesetsTable renders a slice of changesets as a table.
 func printChangesetsTable(v interface{}) {
 	cs, _ := v.([]changesetRow)
-	tw := newTabWriter()
-	fmt.Fprintln(tw, "ID\tTWIN\tAGENT\tTYPE\tSTATUS\tCHANGES\tCREATED")
+	tbl := newTable("ID\tTWIN\tAGENT\tTYPE\tSTATUS\tCHANGES\tCREATED")
 	for _, c := range cs {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%d\t%s\n",
+		tbl.row("%s\t%s\t%s\t%s\t%s\t%d\t%s\n",
 			c.ID, c.TwinID, c.AgentID, c.Type, c.Status, len(c.Changes), fmtTime(c.CreatedAt))
 	}
-	tw.Flush()
+	tbl.flush()
 }
 
 // printConnectionsTable renders a slice of connections as a table.
 func printConnectionsTable(v interface{}) {
 	conns, _ := v.([]connectionRow)
-	tw := newTabWriter()
-	fmt.Fprintln(tw, "ID\tAGENT\tTWIN\tSTATUS\tSINCE\tLAST SYNC")
+	tbl := newTable("ID\tAGENT\tTWIN\tSTATUS\tSINCE\tLAST SYNC")
 	for _, c := range conns {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n",
+		tbl.row("%s\t%s\t%s\t%s\t%s\t%s\n",
 			c.ID, c.AgentID, c.TwinID, c.Status, fmtTime(c.Since), fmtTime(c.LastSync))
 	}
-	tw.Flush()
+	tbl.flush()
 }
 
 // printUsersTable renders a slice of users as a table.
 func printUsersTable(v interface{}) {
 	users, _ := v.([]userRow)
-	tw := newTabWriter()
-	fmt.Fprintln(tw, "USERNAME\tROLE\tDISPLAY NAME\tEMAIL\tDISABLED")
+	tbl := newTable("USERNAME\tROLE\tDISPLAY NAME\tEMAIL\tDISABLED")
 	for _, u := range users {
 		disabled := "no"
 		if u.Disabled {
 			disabled = "yes"
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n",
+		tbl.row("%s\t%s\t%s\t%s\t%s\n",
 			u.Username, u.Role, u.DisplayName, u.Email, disabled)
 	}
-	tw.Flush()
+	tbl.flush()
 }
 
 // printAPIKeysTable renders a slice of API keys as a table.
 func printAPIKeysTable(v interface{}) {
 	keys, _ := v.([]apiKeyRow)
-	tw := newTabWriter()
-	fmt.Fprintln(tw, "ID\tNAME\tPREFIX\tCREATED\tLAST USED\tEXPIRES")
+	tbl := newTable("ID\tNAME\tPREFIX\tCREATED\tLAST USED\tEXPIRES")
 	for _, k := range keys {
 		lastUsed := "-"
 		if k.LastUsedAt != nil {
@@ -290,23 +314,22 @@ func printAPIKeysTable(v interface{}) {
 		if k.ExpiresAt != nil {
 			expires = k.ExpiresAt.Format("2006-01-02")
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n",
+		tbl.row("%s\t%s\t%s\t%s\t%s\t%s\n",
 			k.ID, k.Name, k.KeyPrefix, fmtTime(k.CreatedAt), lastUsed, expires)
 	}
-	tw.Flush()
+	tbl.flush()
 }
 
 // printAuditTable renders a slice of audit entries as a table.
 func printAuditTable(v interface{}) {
 	entries, _ := v.([]auditRow)
-	tw := newTabWriter()
-	fmt.Fprintln(tw, "TIME\tUSER\tROLE\tOPERATION\tRESOURCE\tRESULT")
+	tbl := newTable("TIME\tUSER\tROLE\tOPERATION\tRESOURCE\tRESULT")
 	for _, e := range entries {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n",
+		tbl.row("%s\t%s\t%s\t%s\t%s\t%s\n",
 			e.Timestamp.Format("15:04:05"), e.UserID, e.Role,
 			e.Operation, e.ResourceID, e.Result)
 	}
-	tw.Flush()
+	tbl.flush()
 }
 
 // Row types for table rendering — they mirror the JSON types but use only the

@@ -764,8 +764,6 @@ func TestListenAndServe_TLS(t *testing.T) {
 		},
 	}
 
-	srv := New(cfg, nil)
-
 	// Find a free port by binding temporarily.
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -775,7 +773,7 @@ func TestListenAndServe_TLS(t *testing.T) {
 	ln.Close()
 
 	cfg.Port = port
-	srv = New(cfg, nil)
+	srv := New(cfg, nil)
 	srv.Seed()
 
 	ctx, cancel := context.WithCancel(context.Background())

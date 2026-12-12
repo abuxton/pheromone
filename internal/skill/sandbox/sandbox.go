@@ -448,8 +448,8 @@ func (b *OciSandboxBackend) ExecInSandbox(ctx context.Context, sandboxID string,
 	exitCode := 0
 	var exitErr *exec.ExitError
 	if errors.As(err, &exitErr) {
+		// A non-zero exit is not a Go error; the caller checks ExitCode.
 		exitCode = exitErr.ExitCode()
-		err = nil // non-zero exit is not a Go error; caller checks ExitCode
 	} else if err != nil {
 		return nil, fmt.Errorf("oci: exec in sandbox %q: %w", sandboxID, err)
 	}

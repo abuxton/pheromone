@@ -79,9 +79,6 @@ jobs:
           # Pinned so a new golangci-lint release cannot break the required Lint check.
           version: v2.16.0
           args: --timeout=5m
-          # PRs fail only on issues they introduce; pushes to main report the full
-          # pre-existing backlog (tracked separately) without gating merges.
-          only-new-issues: ${{ github.event_name == 'pull_request' }}
 
   pre-commit:
     name: Pre-commit

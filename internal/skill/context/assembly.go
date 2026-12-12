@@ -79,7 +79,7 @@ type FileAgentsMDReader struct{ Path string }
 func (r *FileAgentsMDReader) ReadAgentsMD() (string, error) {
 	data, err := os.ReadFile(r.Path)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("read AGENTS.md %q: %w", r.Path, err)
 	}
 	return string(data), nil
 }

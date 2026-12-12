@@ -18,7 +18,9 @@ func newAssembler() *scontext.ContextAssemblySkill {
 	return scontext.NewContextAssemblySkill(nil, 500*time.Millisecond)
 }
 
-func obsFor(twinID string) *skill.Observations {
+// obsFor returns observations for the fixture twin "twin-1".
+func obsFor() *skill.Observations {
+	twinID := "twin-1"
 	return &skill.Observations{
 		DesiredTwins: []*skill.TwinModel{
 			{TwinID: twinID, State: map[string]string{"nginx_version": "1.24"}},
@@ -52,7 +54,7 @@ func TestContextAssemblySkill_Metadata(t *testing.T) {
 
 func TestContextAssemblySkill_Assemble_Success(t *testing.T) {
 	s := newAssembler()
-	obs := obsFor("twin-1")
+	obs := obsFor()
 
 	result, err := s.Execute(context.Background(), obs, &skill.Action{
 		ActionType: "assemble",
@@ -68,7 +70,7 @@ func TestContextAssemblySkill_Assemble_Success(t *testing.T) {
 
 func TestContextAssemblySkill_Assemble_BundleStored(t *testing.T) {
 	s := newAssembler()
-	obs := obsFor("twin-1")
+	obs := obsFor()
 
 	_, err := s.Execute(context.Background(), obs, &skill.Action{
 		ActionType: "assemble",
@@ -95,7 +97,7 @@ func TestContextAssemblySkill_Assemble_BundleStored(t *testing.T) {
 
 func TestContextAssemblySkill_Assemble_DriftDetected(t *testing.T) {
 	s := newAssembler()
-	_, _ = s.Execute(context.Background(), obsFor("twin-1"), &skill.Action{
+	_, _ = s.Execute(context.Background(), obsFor(), &skill.Action{
 		ActionType: "assemble",
 		TwinID:     "twin-1",
 	})
@@ -184,7 +186,7 @@ func (s *stubAgentsMD) ReadAgentsMD() (string, error) { return s.content, nil }
 
 func TestContextAssemblySkill_Assemble_AgentsMDInjected(t *testing.T) {
 	s := scontext.NewContextAssemblySkill(&stubAgentsMD{content: "# AGENTS.md stub"}, 500*time.Millisecond)
-	_, _ = s.Execute(context.Background(), obsFor("twin-1"), &skill.Action{
+	_, _ = s.Execute(context.Background(), obsFor(), &skill.Action{
 		ActionType: "assemble",
 		TwinID:     "twin-1",
 	})
@@ -218,7 +220,7 @@ func TestInMemoryMessageQueue_PushPoll(t *testing.T) {
 func TestMessageQueueInjector_Inject(t *testing.T) {
 	s := newAssembler()
 	// Assemble a bundle first.
-	_, _ = s.Execute(context.Background(), obsFor("twin-1"), &skill.Action{
+	_, _ = s.Execute(context.Background(), obsFor(), &skill.Action{
 		ActionType: "assemble",
 		TwinID:     "twin-1",
 	})
@@ -257,7 +259,7 @@ func TestMessageQueueInjector_NoOpWhenNoBundleExists(t *testing.T) {
 func TestPrePlanContextCheck_RefreshesStaleBundle(t *testing.T) {
 	s := newAssembler()
 	check := scontext.NewPrePlanContextCheck(s, 30*time.Second)
-	obs := obsFor("twin-1")
+	obs := obsFor()
 
 	// No bundle exists yet; Check should trigger assembly.
 	bundle, err := check.Check(context.Background(), "twin-1", obs)
@@ -271,7 +273,7 @@ func TestPrePlanContextCheck_RefreshesStaleBundle(t *testing.T) {
 
 func TestPrePlanContextCheck_ReusesRecentBundle(t *testing.T) {
 	s := newAssembler()
-	obs := obsFor("twin-1")
+	obs := obsFor()
 
 	// Pre-assemble.
 	_, _ = s.Execute(context.Background(), obs, &skill.Action{
