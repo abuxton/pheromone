@@ -35,12 +35,12 @@ func newClient(serverURL, token string, insecure bool) *client {
 			if cloned.TLSClientConfig == nil {
 				cloned.TLSClientConfig = &tls.Config{}
 			}
-			cloned.TLSClientConfig.InsecureSkipVerify = true //nolint:gosec // operator-controlled flag
+			cloned.TLSClientConfig.InsecureSkipVerify = true // #nosec G402 -- operator opted in with --insecure
 			transport = cloned
 		} else {
 			// Fallback (highly unlikely): retain previous behavior with a minimal transport.
 			transport = &http.Transport{
-				TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, //nolint:gosec // operator-controlled flag
+				TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, // #nosec G402 -- operator opted in with --insecure
 			}
 		}
 	}
@@ -66,7 +66,7 @@ func (c *client) do(method, path string, body interface{}, out interface{}) erro
 		bodyReader = bytes.NewReader(data)
 	}
 
-	req, err := http.NewRequest(method, c.serverURL+path, bodyReader)
+	req, err := http.NewRequest(method, c.serverURL+path, bodyReader) // #nosec G704 -- URL is the operator's --server flag
 	if err != nil {
 		return fmt.Errorf("create request: %w", err)
 	}
@@ -79,7 +79,7 @@ func (c *client) do(method, path string, body interface{}, out interface{}) erro
 		req.Header.Set("Authorization", "Bearer "+c.token)
 	}
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.httpClient.Do(req) // #nosec G704 -- request to the operator's --server URL
 	if err != nil {
 		return fmt.Errorf("request failed: %w", err)
 	}

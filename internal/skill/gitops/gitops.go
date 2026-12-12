@@ -322,7 +322,8 @@ func (b *GitBackend) CloneIaCRepo(ctx context.Context, repoURL string) (*Workspa
 			return nil, fmt.Errorf("git-backend: create temp dir: %w", err)
 		}
 	}
-	out, err := exec.CommandContext(ctx, "git", "clone", repoURL, dest).CombinedOutput()
+	// "--" ends option parsing so repoURL cannot be read as an option.
+	out, err := exec.CommandContext(ctx, "git", "clone", "--", repoURL, dest).CombinedOutput() // #nosec G204 -- "--" ends options
 	if err != nil {
 		return nil, fmt.Errorf("git-backend: clone %q: %w (output: %s)", repoURL, err, strings.TrimSpace(string(out)))
 	}
@@ -352,20 +353,20 @@ func (b *GitBackend) CommitAndOpenPR(ctx context.Context, ws *Workspace, descrip
 	branch := fmt.Sprintf("pheromone/iac-update-%d", time.Now().UnixNano())
 
 	// Create and checkout branch.
-	if out, err := exec.CommandContext(ctx, "git", "-C", ws.Path, "checkout", "-b", branch).CombinedOutput(); err != nil {
+	if out, err := exec.CommandContext(ctx, "git", "-C", ws.Path, "checkout", "-b", branch).CombinedOutput(); err != nil { // #nosec G204 -- internal workspace path and generated branch
 		return "", fmt.Errorf("git-backend: checkout branch: %w (output: %s)", err, strings.TrimSpace(string(out)))
 	}
 	// Stage all changes.
-	if out, err := exec.CommandContext(ctx, "git", "-C", ws.Path, "add", "-A").CombinedOutput(); err != nil {
+	if out, err := exec.CommandContext(ctx, "git", "-C", ws.Path, "add", "-A").CombinedOutput(); err != nil { // #nosec G204 -- internal workspace path
 		return "", fmt.Errorf("git-backend: git add: %w (output: %s)", err, strings.TrimSpace(string(out)))
 	}
 	// Commit.
 	commitMsg := fmt.Sprintf("feat(twin): Pheromone IaC update\n\n%s", description)
-	if out, err := exec.CommandContext(ctx, "git", "-C", ws.Path, "commit", "-m", commitMsg).CombinedOutput(); err != nil {
+	if out, err := exec.CommandContext(ctx, "git", "-C", ws.Path, "commit", "-m", commitMsg).CombinedOutput(); err != nil { // #nosec G204 -- message is the value of -m
 		return "", fmt.Errorf("git-backend: git commit: %w (output: %s)", err, strings.TrimSpace(string(out)))
 	}
 	// Push.
-	if out, err := exec.CommandContext(ctx, "git", "-C", ws.Path, "push", "origin", branch).CombinedOutput(); err != nil {
+	if out, err := exec.CommandContext(ctx, "git", "-C", ws.Path, "push", "origin", branch).CombinedOutput(); err != nil { // #nosec G204 -- generated branch name
 		return "", fmt.Errorf("git-backend: git push: %w (output: %s)", err, strings.TrimSpace(string(out)))
 	}
 

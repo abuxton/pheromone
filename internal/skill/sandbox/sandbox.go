@@ -412,7 +412,7 @@ func (b *OciSandboxBackend) CreateSandbox(ctx context.Context, twinProfile strin
 		b.image,
 		"sleep", "3600", // keep alive for up to 1 hour
 	}
-	out, err := exec.CommandContext(ctx, b.runtime, args...).CombinedOutput()
+	out, err := exec.CommandContext(ctx, b.runtime, args...).CombinedOutput() // #nosec G204 -- runtime/image from config; sandbox ID generated
 	if err != nil {
 		return "", fmt.Errorf("oci: create sandbox: %w (output: %s)", err, strings.TrimSpace(string(out)))
 	}
@@ -436,7 +436,8 @@ func (b *OciSandboxBackend) ExecInSandbox(ctx context.Context, sandboxID string,
 
 	start := time.Now()
 	args := append([]string{"exec", sandboxID}, command...)
-	cmd := exec.CommandContext(ctx, b.runtime, args...)
+	// The command runs inside the container: isolating it is the sandbox's purpose.
+	cmd := exec.CommandContext(ctx, b.runtime, args...) // #nosec G204 -- command executes inside the sandbox container
 	var stdout, stderr strings.Builder
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -499,7 +500,7 @@ func (b *OciSandboxBackend) DiscardSandbox(ctx context.Context, sandboxID string
 		return fmt.Errorf("oci: sandbox %q not found", sandboxID)
 	}
 
-	out, err := exec.CommandContext(ctx, b.runtime, "rm", "-f", sandboxID).CombinedOutput()
+	out, err := exec.CommandContext(ctx, b.runtime, "rm", "-f", sandboxID).CombinedOutput() // #nosec G204 -- sandbox ID is generated internally
 	if err != nil {
 		return fmt.Errorf("oci: discard sandbox %q: %w (output: %s)", sandboxID, err, strings.TrimSpace(string(out)))
 	}

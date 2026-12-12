@@ -193,7 +193,10 @@ func (t *DevOpsToolSkill) shellExec(ctx context.Context, action *skill.Action) (
 	}
 	workdir := action.Params["workdir"]
 
-	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", command)
+	// Arbitrary command execution is this tool's purpose (ADR-020). Execution
+	// policy / sandbox routing is tracked in #147 and must land before the agent
+	// loop drives this tool (#135).
+	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", command) // #nosec G204 -- deliberate shell tool; policy in #147
 	if workdir != "" {
 		cmd.Dir = workdir
 	}
@@ -350,14 +353,21 @@ func (t *DevOpsToolSkill) gitClone(ctx context.Context, action *skill.Action) (*
 		}
 	}
 
+	if err := validateArgs("repository URL", repoURL); err != nil {
+		return nil, err
+	}
+	// "--" ends option parsing so repoURL and dest are always positional.
 	var args []string
 	if branch := action.Params["branch"]; branch != "" {
-		args = []string{"clone", "-b", branch, repoURL, dest}
+		if err := validateArgs("branch", branch); err != nil {
+			return nil, err
+		}
+		args = []string{"clone", "-b", branch, "--", repoURL, dest}
 	} else {
-		args = []string{"clone", repoURL, dest}
+		args = []string{"clone", "--", repoURL, dest}
 	}
 
-	out, err := exec.CommandContext(ctx, "git", args...).CombinedOutput()
+	out, err := exec.CommandContext(ctx, "git", args...).CombinedOutput() // #nosec G204 -- url/branch validated; "--" ends options
 	if err != nil {
 		return &skill.SkillResult{
 			Success: false,
@@ -389,7 +399,7 @@ func (t *DevOpsToolSkill) gitCommit(ctx context.Context, action *skill.Action) (
 	}
 
 	// Stage all changes.
-	addCmd := exec.CommandContext(ctx, "git", "-C", repoPath, "add", "-A")
+	addCmd := exec.CommandContext(ctx, "git", "-C", repoPath, "add", "-A") // #nosec G204 -- repoPath is the value of -C, not an option
 	if out, err := addCmd.CombinedOutput(); err != nil {
 		return &skill.SkillResult{
 			Success: false,
@@ -406,7 +416,7 @@ func (t *DevOpsToolSkill) gitCommit(ctx context.Context, action *skill.Action) (
 	if email := action.Params["author_email"]; email != "" {
 		env = append(env, "GIT_AUTHOR_EMAIL="+email, "GIT_COMMITTER_EMAIL="+email)
 	}
-	commitCmd := exec.CommandContext(ctx, "git", commitArgs...)
+	commitCmd := exec.CommandContext(ctx, "git", commitArgs...) // #nosec G204 -- repoPath/message are values of -C/-m, not options
 	commitCmd.Env = env
 	out, err := commitCmd.CombinedOutput()
 	if err != nil {
@@ -439,7 +449,13 @@ func (t *DevOpsToolSkill) gitPush(ctx context.Context, action *skill.Action) (*s
 		remote = "origin"
 	}
 
-	out, err := exec.CommandContext(ctx, "git", "-C", repoPath, "push", remote, branch).CombinedOutput()
+	if err := validateArgs("remote", remote); err != nil {
+		return nil, err
+	}
+	if err := validateArgs("branch", branch); err != nil {
+		return nil, err
+	}
+	out, err := exec.CommandContext(ctx, "git", "-C", repoPath, "push", remote, branch).CombinedOutput() // #nosec G204 -- remote/branch validated
 	if err != nil {
 		return &skill.SkillResult{
 			Success: false,
@@ -603,10 +619,14 @@ func (t *DevOpsToolSkill) packageInstall(ctx context.Context, action *skill.Acti
 	if packages == "" {
 		return nil, fmt.Errorf("devops-tools: package-install requires 'packages' param")
 	}
+	if err := validateArgs("package name", strings.Fields(packages)...); err != nil {
+		return nil, err
+	}
 	pm := detectPackageManager(action.Params["package_manager"])
 	args := packageInstallArgs(pm, strings.Fields(packages))
 
-	out, err := exec.CommandContext(ctx, args[0], args[1:]...).CombinedOutput()
+	// args[0] is always a known package manager (unknown overrides map to apt-get).
+	out, err := exec.CommandContext(ctx, args[0], args[1:]...).CombinedOutput() // #nosec G204 -- fixed binary; package names validated
 	t.log.Info("package-install",
 		slog.String("pm", pm),
 		slog.String("packages", packages),
@@ -637,10 +657,14 @@ func (t *DevOpsToolSkill) packageRemove(ctx context.Context, action *skill.Actio
 	if packages == "" {
 		return nil, fmt.Errorf("devops-tools: package-remove requires 'packages' param")
 	}
+	if err := validateArgs("package name", strings.Fields(packages)...); err != nil {
+		return nil, err
+	}
 	pm := detectPackageManager(action.Params["package_manager"])
 	args := packageRemoveArgs(pm, strings.Fields(packages))
 
-	out, err := exec.CommandContext(ctx, args[0], args[1:]...).CombinedOutput()
+	// args[0] is always a known package manager (unknown overrides map to apt-get).
+	out, err := exec.CommandContext(ctx, args[0], args[1:]...).CombinedOutput() // #nosec G204 -- fixed binary; package names validated
 	if err != nil {
 		return &skill.SkillResult{
 			Success: false,
@@ -666,14 +690,17 @@ func (t *DevOpsToolSkill) serviceRestart(ctx context.Context, action *skill.Acti
 	if service == "" {
 		return nil, fmt.Errorf("devops-tools: service-restart requires 'service' param")
 	}
+	if err := validateArgs("service name", service); err != nil {
+		return nil, err
+	}
 	manager := detectServiceManager(action.Params["manager"])
 	var out []byte
 	var err error
 	switch manager {
 	case "docker":
-		out, err = exec.CommandContext(ctx, "docker", "restart", service).CombinedOutput()
+		out, err = exec.CommandContext(ctx, "docker", "restart", service).CombinedOutput() // #nosec G204 -- service name validated
 	default: // systemd
-		out, err = exec.CommandContext(ctx, "systemctl", "restart", service).CombinedOutput()
+		out, err = exec.CommandContext(ctx, "systemctl", "restart", service).CombinedOutput() // #nosec G204 -- service name validated
 	}
 	if err != nil {
 		return &skill.SkillResult{
@@ -700,14 +727,17 @@ func (t *DevOpsToolSkill) serviceStatus(ctx context.Context, action *skill.Actio
 	if service == "" {
 		return nil, fmt.Errorf("devops-tools: service-status requires 'service' param")
 	}
+	if err := validateArgs("service name", service); err != nil {
+		return nil, err
+	}
 	manager := detectServiceManager(action.Params["manager"])
 	var out []byte
 	var err error
 	switch manager {
 	case "docker":
-		out, err = exec.CommandContext(ctx, "docker", "inspect", "-f", "{{.State.Status}}", service).CombinedOutput()
+		out, err = exec.CommandContext(ctx, "docker", "inspect", "-f", "{{.State.Status}}", service).CombinedOutput() // #nosec G204 -- service name validated
 	default: // systemd
-		out, err = exec.CommandContext(ctx, "systemctl", "is-active", service).CombinedOutput()
+		out, err = exec.CommandContext(ctx, "systemctl", "is-active", service).CombinedOutput() // #nosec G204 -- service name validated
 	}
 	status := strings.TrimSpace(string(out))
 	if err != nil {
