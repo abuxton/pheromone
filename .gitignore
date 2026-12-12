@@ -290,3 +290,4 @@ zsdoc/data
 # Build artifacts
 pheromone-agent
 pheromone-server
+tmp/

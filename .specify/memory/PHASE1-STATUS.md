@@ -258,4 +258,3 @@ Five follow-up ADRs created from specification requirements:
 **Last Updated**: 2026-02-18
 **Owner**: Pheromone Core Team
 **Next Review Date**: Post-ADR-Acceptance
-

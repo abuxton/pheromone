@@ -145,7 +145,7 @@ benchmark_model() {
   done
 
   # Sort and compute percentiles
-  IFS=$'\n' sorted=($(printf '%s\n' "${times[@]}" | sort -n)); unset IFS
+  mapfile -t sorted < <(printf '%s\n' "${times[@]}" | sort -n)
   local count=${#sorted[@]}
   local p50_idx=$(( count / 2 ))
   local p90_idx=$(( count * 90 / 100 ))

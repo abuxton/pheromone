@@ -227,4 +227,3 @@ log "  etcd:         curl ${ETCD_HEALTH_URL}"
 log "  Management UI: http://localhost:${UI_PORT}  (forwarded from VM port ${UI_PORT})"
 log "  Credentials:  admin / admin  (or viewer / viewer)"
 log "  SSH: vagrant ssh server"
-

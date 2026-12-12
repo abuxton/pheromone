@@ -460,4 +460,3 @@ Before feature implementation begins, the following ADRs MUST be created and acc
 These ADRs will feed into the Phase 2 specification phase and implementation tasks.
 
 ---
-

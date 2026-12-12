@@ -10,6 +10,7 @@ Agent operating guide for `pheromone`. Keep this file concise, executable, and p
 | Temporary paths | ALWAYS use `./tmp/<task>/...` for temp files |
 | Forbidden temp paths | NEVER use `/tmp/...` for repository work |
 | Architecture authority | Align with ADRs in `./docs/adr/` and constitution in `./.specify/memory/constitution.md` |
+| ADR status | The `Status` section in each ADR file is authoritative; keep `docs/adr/INDEX.md` in sync in the same change |
 | Contracts | Keep gRPC/protobuf contract compatibility and observability requirements |
 
 ## Project Map
@@ -19,10 +20,10 @@ Agent operating guide for `pheromone`. Keep this file concise, executable, and p
 | ADR index | `docs/adr/INDEX.md` | Architecture decisions and rationale |
 | Constitution | `.specify/memory/constitution.md` | Non-negotiable project principles |
 | Core Go code | `internal/` | Main implementation |
-| Entrypoints | `cmd/` | Binaries (`pheromone-agent`, `pheromone-server`) |
+| Entrypoints | `cmd/` | Binaries (`pheromone-agent`, `pheromone-server`, `pheromone-ctl`) |
 | Speckit agents | `.github/agents/` | Feature lifecycle agent prompts |
 | Local skills | `skills/` | Reusable implementation guidance |
-| Temp workspace | `tmp/` | Required scratch/output location |
+| Temp workspace | `tmp/` | Required scratch/output location (git-ignored) |
 
 ## Speckit Agent Routing (`.github/agents`)
 
