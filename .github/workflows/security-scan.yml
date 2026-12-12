@@ -61,13 +61,23 @@ jobs:
         with:
           go-version-file: go.mod
 
+      # gosec is built with the project toolchain (go.mod) rather than run from the
+      # securego/gosec Docker action: that image bundles its own Go, and with
+      # setup-go's GOTOOLCHAIN=local it could not load packages once go.mod
+      # required a newer Go, so it silently analysed nothing.
+      - name: Install gosec
+        run: go install github.com/securego/gosec/v2/cmd/gosec@v2.25.0
+
       - name: Run gosec
-        uses: securego/gosec@223e19b8856e00f02cc67804499a83f77e208f3c # v2.25.0
-        with:
-          # -exclude-generated skips protobuf output (G103 unsafe in *.pb.go).
-          # -exclude mirrors linters.settings.gosec.excludes in .golangci.yml;
-          # keep the two lists in sync.
-          args: '-fmt sarif -out gosec-results.sarif -exclude-generated -exclude=G104,G115,G301,G304,G306,G601,G703 -exclude-dir=benchmark ./...'
+        # -exclude-generated skips protobuf output (G103 unsafe in *.pb.go).
+        # -exclude mirrors linters.settings.gosec.excludes in .golangci.yml;
+        # keep the two lists in sync.
+        run: >-
+          gosec -fmt sarif -out gosec-results.sarif
+          -exclude-generated
+          -exclude=G104,G115,G301,G304,G306,G601,G703
+          -exclude-dir=benchmark
+          ./...
 
       - name: Upload SARIF results
         uses: github/codeql-action/upload-sarif@0d579ffd059c29b07949a3cce3983f0780820c98 # v4.32.6
