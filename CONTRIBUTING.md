@@ -11,7 +11,7 @@ go mod download
 make deps
 ```
 
-**Requirements**: Go 1.25+ (version pinned in `go.mod`), Docker (for etcd/NATS integration tests), Make
+**Requirements**: Go 1.26+ (version pinned in `go.mod`), Docker (for etcd/NATS integration tests), Make
 
 ## Branch Naming
 

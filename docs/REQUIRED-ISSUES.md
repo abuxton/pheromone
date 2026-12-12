@@ -609,8 +609,8 @@ not yet implemented.
   - [ ] `vagrant/scripts/server.sh` (etcd via Docker Compose, server setup)
   - [ ] `vagrant/scripts/agent.sh` (agent setup)
 - [ ] `vagrant up server` → etcd health check passes
-- [ ] `vagrant up agent-ubuntu` → `go version` outputs `go1.24.x`
-- [ ] `vagrant up agent-debian` → `go version` outputs `go1.24.x`
+- [ ] `vagrant up agent-ubuntu` → `go version` matches the `go` directive in `go.mod`
+- [ ] `vagrant up agent-debian` → `go version` matches the `go` directive in `go.mod`
 - [ ] `vagrant validate` passes (Vagrantfile syntax valid)
 - [ ] ADR-012 reviewed by minimum 2 team members
 - [ ] ADR-012 status updated: Proposed → Accepted
@@ -644,7 +644,7 @@ Create `vagrant/scripts/`:
 
 ### `common.sh` — Shared setup (all VMs)
 
-- Install the Go version pinned in `go.mod` (currently 1.25.8) from the official upstream tarball (not via apt/snap)
+- Install the Go version pinned in `go.mod` (currently 1.26.12) from the official upstream tarball (not via apt/snap)
 - Install Docker and Docker Compose
 - Install essential tools (git, curl, make)
 - Add `vagrant` user to `docker` group
@@ -665,8 +665,8 @@ Create `vagrant/scripts/`:
 ## Acceptance Criteria
 
 - `vagrant up server` completes and `curl http://192.168.56.10:2379/health` returns OK
-- `vagrant up agent-ubuntu` completes and `go version` outputs `go1.24.x`
-- `vagrant up agent-debian` completes and `go version` outputs `go1.24.x`
+- `vagrant up agent-ubuntu` completes and `go version` matches the `go` directive in `go.mod`
+- `vagrant up agent-debian` completes and `go version` matches the `go` directive in `go.mod`
 - `vagrant validate` passes
 
 ## Related

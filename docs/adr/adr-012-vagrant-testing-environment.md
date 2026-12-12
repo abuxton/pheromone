@@ -97,6 +97,8 @@ Go `1.24` is installed via the official upstream tarball on all VMs (not via `ap
 - Avoid distribution-packaged Go versions that lag upstream
 
 > **Updated 2026-12-12**: `go.mod` now requires Go 1.25.8; `vagrant/scripts/common.sh` and `vagrant/benchmark/scripts/common.sh` default `GO_VERSION` to `1.25.8`. The principle above (VM toolchain matches `go.mod`) is unchanged; the `1.24` references in this ADR reflect the version at time of acceptance.
+>
+> **Updated 2026-12-12 (later)**: toolchain raised to Go 1.26.12 because the Go 1.25 line no longer receives security fixes (govulncheck: 47 reachable findings on 1.25.8, 0 on 1.26.12). `GO_VERSION` defaults updated to `1.26.12`.
 
 ### etcd
 
