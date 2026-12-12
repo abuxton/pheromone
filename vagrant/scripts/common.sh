@@ -6,11 +6,11 @@
 # Called by server.sh and agent.sh provisioners.
 #
 # Environment variables (set by Vagrantfile):
-#   GO_VERSION — Go toolchain version to install (e.g., "1.24.1")
+#   GO_VERSION — Go toolchain version to install (default matches go.mod, e.g., "1.25.8")
 
 set -euo pipefail
 
-GO_VERSION="${GO_VERSION:-1.24.1}"
+GO_VERSION="${GO_VERSION:-1.25.8}"
 GO_TARBALL="go${GO_VERSION}.linux-amd64.tar.gz"
 GO_URL="https://go.dev/dl/${GO_TARBALL}"
 GO_INSTALL_DIR="/usr/local"

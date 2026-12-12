@@ -2,7 +2,7 @@
 # common.sh — Install Go toolchain on Ubuntu 24.04 (shared with ADR-012 scripts)
 set -euo pipefail
 
-GO_VERSION="${GO_VERSION:-1.24.1}"
+GO_VERSION="${GO_VERSION:-1.25.8}"
 GO_ARCH="amd64"
 GO_TAR="go${GO_VERSION}.linux-${GO_ARCH}.tar.gz"
 GO_URL="https://go.dev/dl/${GO_TAR}"
