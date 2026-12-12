@@ -11,7 +11,7 @@ go mod download
 make deps
 ```
 
-**Requirements**: Go 1.24+, Docker (for etcd/NATS integration tests), Make
+**Requirements**: Go 1.25+ (version pinned in `go.mod`), Docker (for etcd/NATS integration tests), Make
 
 ## Branch Naming
 
@@ -54,7 +54,7 @@ Examples:
 
 Material architecture changes MUST be documented in an ADR before implementation:
 
-1. Copy `docs/adr/adr-NNN-template.md` (or use the next sequential number)
+1. Copy `.specify/templates/adr-template.md` to `docs/adr/adr-NNN-short-name.md` using the next unused number (check `docs/adr/INDEX.md` — numbers must be unique)
 2. Document: Context → Decision → Rationale → Consequences
 3. Status: `Proposed` → `Accepted` (after spike/validation) → `Deprecated`
 4. Reference the ADR in your commit messages and PR description

@@ -96,6 +96,8 @@ Go `1.24` is installed via the official upstream tarball on all VMs (not via `ap
 - Ensure the same Go version as `go.mod` (`go 1.24`) across all distributions
 - Avoid distribution-packaged Go versions that lag upstream
 
+> **Updated 2026-12-12**: `go.mod` now requires Go 1.25.8; `vagrant/scripts/common.sh` and `vagrant/benchmark/scripts/common.sh` default `GO_VERSION` to `1.25.8`. The principle above (VM toolchain matches `go.mod`) is unchanged; the `1.24` references in this ADR reflect the version at time of acceptance.
+
 ### etcd
 
 etcd is deployed on the `server` VM via Docker Compose (matching the existing

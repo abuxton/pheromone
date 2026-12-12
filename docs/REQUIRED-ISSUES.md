@@ -644,7 +644,7 @@ Create `vagrant/scripts/`:
 
 ### `common.sh` — Shared setup (all VMs)
 
-- Install Go 1.24 from official upstream tarball (not via apt/snap)
+- Install the Go version pinned in `go.mod` (currently 1.25.8) from the official upstream tarball (not via apt/snap)
 - Install Docker and Docker Compose
 - Install essential tools (git, curl, make)
 - Add `vagrant` user to `docker` group

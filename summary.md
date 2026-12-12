@@ -5,7 +5,7 @@ Pheromone is a distributed digital-twin platform that implements a 1:Many model 
 
 **Agents in Pheromone are agentic AI-capable agents** (see [ADR-007](docs/adr/adr-007-agentic-ai-agent-model.md)). Each agent runs an autonomous AI reasoning loop on the instance it manages. Digital twin management is a core *skill* of the agent: the agent reads, updates, and applies its twin model to the system under management, embodying the pheromone metaphor of decentralised, intent-driven communication.
 
-The platform is implemented primarily in **Go 1.24+** and communicates over **gRPC / Protocol Buffers** (see [ADR-003](docs/adr/adr-003-grpc-contracts.md)). Twin state is persisted in a hybrid in-memory + etcd store (see [ADR-002](docs/adr/adr-002-server-architecture.md)) and events flow through a NATS JetStream message bus (see [ADR-005](docs/adr/adr-005-message-queue.md)).
+The platform is implemented primarily in **Go 1.25+** (see `go.mod`) and communicates over **gRPC / Protocol Buffers** (see [ADR-003](docs/adr/adr-003-grpc-contracts.md)). Twin state is persisted in a hybrid in-memory + etcd store (see [ADR-002](docs/adr/adr-002-server-architecture.md)) and events flow through a NATS JetStream message bus (see [ADR-005](docs/adr/adr-005-message-queue.md)).
 
 ## Key Architectural Layers
 1. **Infrastructure Layer**  

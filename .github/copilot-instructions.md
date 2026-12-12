@@ -7,7 +7,7 @@ Full agent operating contract is in `./AGENTS.md` (source of truth for workflow,
 
 **Pheromone** is a distributed digital-twin platform inspired by pheromone-based communication. It implements a 1:Many digital twin model across three architectural layers (OS-Level Twins, Workload-Level Twins, Management Layer). Agents are **agentic AI-capable** — each runs an autonomous AI reasoning loop on the managed instance; digital twin management is a core *skill* of that loop.
 
-Primary languages: **Go 1.24+** (agents, server) and **Rust** (performance-critical paths). All inter-component communication uses **gRPC / Protocol Buffers**. See `./summary.md` and `./docs/adr/INDEX.md` for architecture context.
+Primary languages: **Go 1.25+** (see `go.mod`) (agents, server) and **Rust** (performance-critical paths). All inter-component communication uses **gRPC / Protocol Buffers**. See `./summary.md` and `./docs/adr/INDEX.md` for architecture context.
 
 ## Operating Contract
 

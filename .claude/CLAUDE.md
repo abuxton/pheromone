@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 See the root `./AGENTS.md` for the main project documentation and guidance.
 
-@/workspace/AGENTS.md
+@../AGENTS.md
 
 ## Additional Component-Specific Guidance
 

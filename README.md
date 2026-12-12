@@ -8,7 +8,6 @@
 <!-- Row 2: Security -->
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/abuxton/pheromone/badge)](https://securityscorecards.dev/viewer/?uri=github.com/abuxton/pheromone)
 [![Security Scan](https://github.com/abuxton/pheromone/actions/workflows/security-scan.yml/badge.svg)](https://github.com/abuxton/pheromone/actions/workflows/security-scan.yml)
-[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/REPLACE_WITH_PROJECT_ID/badge)](https://www.bestpractices.dev/projects/REPLACE_WITH_PROJECT_ID)
 
 ## Overview
 Pheromone is a distributed digital-twin platform inspired by the pheromone-based communication system of the Alien species in Ridley Scott's franchise. The project implements a 1:Many digital twin model across three architectural layers — OS-Level Twins, Workload-Level Twins, and Management Layer — to facilitate communication, observability, and autonomous configuration management across nodes in a distributed system (see [ADR-001](docs/adr/adr-001-digital-twin-architecture.md)).
@@ -31,11 +30,20 @@ Pheromone is a distributed digital-twin platform inspired by the pheromone-based
 4. Enable efficient tracking and management of architectural decisions through tools like Speckit.
 
 ## Current Status
-The repository is in the early development stage, with ongoing work on:
-1. Setting up an Architectural Decision Record (ADR) framework.
-2. Exploring suitable tools, languages (e.g., Go and Rust), and protocols for implementation.
-3. Building foundational components for agents and server communication.
-4. Performance validation of hybrid in-memory + etcd architecture (ADR-002).
+The project is in early development. Twenty-plus ADRs are written (see [`docs/adr/INDEX.md`](docs/adr/INDEX.md)) and most building blocks exist as Go packages, but several are not yet wired into the running binaries:
+
+| Capability | Status | Where / tracking |
+|---|---|---|
+| HTTP management API, web UI, SSE events, `/healthz` `/readyz` `/metrics` | ✅ Running in `pheromone-server` | `internal/api`, `ui/` (ADR-017, ADR-018) |
+| Users, roles, API keys, audit log | ✅ Running (in-memory) | `internal/api/auth.go` (ADR-015, #129) |
+| `pheromone-ctl` REST client | ✅ Available | `cmd/pheromone-ctl` (Homebrew + release workflow) |
+| Skill framework, builtin + ADR-020 skills, reasoning traces | 🧩 Library only | `internal/skill` — agent loop not started ([#135](https://github.com/abuxton/pheromone/issues/135)) |
+| gRPC agent ⇄ server contracts | 🧩 Generated, not served | `internal/proto` ([#133](https://github.com/abuxton/pheromone/issues/133)) |
+| Hybrid in-memory + etcd persistence | 🧩 Validated in benchmarks only | `internal/store` — server state is in-memory demo data ([#134](https://github.com/abuxton/pheromone/issues/134)) |
+| AI reasoning engine (Ollama / llamafile / remote) | ⏳ Rule-based fallback only | ADR-008 ([#136](https://github.com/abuxton/pheromone/issues/136)) |
+| Post-action hooks, NATS log streaming | 🧩 Library only | `internal/hooks`, `internal/logging` ([#137](https://github.com/abuxton/pheromone/issues/137)) |
+
+Today `pheromone-agent` loads and generates configuration only, so the Docker Compose agents do not yet register with the server.
 
 ## Recent Developments
 
@@ -76,7 +84,7 @@ etcd, NATS, the Pheromone server, agents, Prometheus, and Grafana — with a sin
 |---|---|---|
 | `pheromone-etcd` | 2379, 2380 | etcd key-value store |
 | `pheromone-nats` | 4222 | NATS message bus |
-| `pheromone-server` | 8081 | Pheromone management server (gRPC + HTTP) |
+| `pheromone-server` | 8081 | Pheromone management server (HTTP API + UI; gRPC ports 4426/4427 planned — [#133](https://github.com/abuxton/pheromone/issues/133)) |
 | `pheromone-agent-1` | — | Pheromone agent (mirrors ubuntu topology) |
 | `pheromone-agent-2` | — | Pheromone agent (mirrors debian topology) |
 | `pheromone-prometheus` | 9090 | Prometheus metrics scraper |
@@ -162,9 +170,9 @@ See [`vagrant/README.md`](vagrant/README.md) for full usage, VM helper commands,
 This project is named after the pheromone-based communication used by the Aliens from Ridley Scott's franchise. The design embodies principles of decentralized communication, observability, and adaptability.
 
 ## Contributing
-Contributions are welcome as the project evolves. Please check the ADRs and ongoing discussions for more details.
+Contributions are welcome as the project evolves. See [CONTRIBUTING.md](CONTRIBUTING.md) for branch naming, commit format and the ADR process, and [`docs/adr/INDEX.md`](docs/adr/INDEX.md) for architecture decisions.
 
 ## License
-This repository is private and is currently aimed at team-internal development and exploration.
+Released under the [MIT License](LICENSE).
 
 Stay tuned for updates as we build the platform!
