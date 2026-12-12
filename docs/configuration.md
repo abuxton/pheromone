@@ -157,6 +157,30 @@ listeners:
 | `address` | string            | ✅       | Bind address or broker URL                       |
 | `options` | map[string]string |          | Listener-specific settings (topic, credentials…) |
 
+### `ui` settings (management UI and REST API)
+
+| Field             | Type     | Default            | Description |
+|-------------------|----------|--------------------|-------------|
+| `enabled`         | bool     | `true`             | Serve the management UI and REST API |
+| `address`         | string   | `0.0.0.0`          | Bind address |
+| `port`            | int      | `8081`             | HTTP(S) port |
+| `secret_key`      | string   | —                  | **Required.** HMAC key for bearer tokens; use a random value |
+| `token_ttl`       | duration | `24h`              | Bearer token lifetime (Go duration, e.g. `1h30m`) |
+| `users[]`         | list     | —                  | Local users: `username`, `password_hash`, `role` (`admin`, `operator`, `observer`, `agent`) |
+| `allowed_origins` | []string | `["*"]`            | CORS allowed origins |
+| `trusted_proxies` | []string | `[]`               | Reverse proxies (IP or CIDR) whose `X-Forwarded-For` header is believed. Empty: the header is ignored and the direct peer address is used |
+| `tls`             | object   | disabled           | HTTPS settings (`enabled`, `cert_file`, `key_file`, …) |
+
+**Behind a load balancer or ingress**, set `trusted_proxies` to the proxy addresses so per-client rate limiting (60 req/min, burst 20) sees the real client:
+
+```yaml
+ui:
+  trusted_proxies:
+    - 10.0.0.0/8      # ingress / load balancer network
+```
+
+Only the proxies you list are trusted. The client address is the rightmost `X-Forwarded-For` entry that is not a trusted proxy, so a client cannot spoof its address by sending the header itself.
+
 ---
 
 ## Agent Configuration Reference

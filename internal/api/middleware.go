@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -319,33 +320,66 @@ func (l *ipRateLimiter) allow() bool {
 	return false
 }
 
-// clientIP returns the originating client IP for rate-limiting purposes.
-// When an X-Forwarded-For header is present, the leftmost (originating) address
-// is used. This is only safe when the server runs behind a trusted reverse proxy
-// that sets and controls the X-Forwarded-For header. In direct-connection
-// deployments, or when the proxy is not trusted, X-Forwarded-For can be
-// spoofed — a future enhancement should gate this on a configured trusted-proxy
-// CIDR list (see ADR-017 follow-up actions).
-func clientIP(r *http.Request) string {
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		// XFF format: "client, proxy1, proxy2" — take the leftmost entry.
-		if i := strings.Index(xff, ","); i != -1 {
-			return strings.TrimSpace(xff[:i])
+// clientIP returns the address used as the per-client rate-limit key.
+//
+// X-Forwarded-For is only honoured when the direct peer is a trusted proxy
+// (ui.trusted_proxies). The header is then read right to left and the first
+// entry that is not itself a trusted proxy is the client: entries to its left
+// were supplied by the client and cannot be trusted. Without trusted proxies
+// the header is ignored, so a client cannot pick its own rate-limit bucket.
+func (s *Server) clientIP(r *http.Request) string {
+	peer := r.RemoteAddr
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		peer = host
+	}
+	if !s.isTrustedProxy(peer) {
+		return peer
+	}
+	var hops []string
+	for _, v := range r.Header.Values("X-Forwarded-For") {
+		for _, h := range strings.Split(v, ",") {
+			if h = strings.TrimSpace(h); h != "" {
+				hops = append(hops, h)
+			}
 		}
-		return strings.TrimSpace(xff)
 	}
-	ip, _, err := net.SplitHostPort(r.RemoteAddr)
+	for i := len(hops) - 1; i >= 0; i-- {
+		if _, err := netip.ParseAddr(hops[i]); err != nil {
+			return peer // malformed hop: do not trust anything to its left
+		}
+		if !s.isTrustedProxy(hops[i]) {
+			return hops[i]
+		}
+	}
+	if len(hops) > 0 {
+		return hops[0] // every hop is a trusted proxy; leftmost is the origin
+	}
+	return peer
+}
+
+// isTrustedProxy reports whether ip falls inside any ui.trusted_proxies prefix.
+func (s *Server) isTrustedProxy(ip string) bool {
+	if len(s.trustedProxies) == 0 {
+		return false
+	}
+	addr, err := netip.ParseAddr(ip)
 	if err != nil {
-		return r.RemoteAddr
+		return false
 	}
-	return ip
+	addr = addr.Unmap()
+	for _, p := range s.trustedProxies {
+		if p.Contains(addr) {
+			return true
+		}
+	}
+	return false
 }
 
 // rateLimitMiddleware applies a per-IP token-bucket rate limit (60 req/min, burst 20)
 // using the per-server rate limiter map. Returns 429 Too Many Requests when exceeded.
 func (s *Server) rateLimitMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ip := clientIP(r)
+		ip := s.clientIP(r)
 
 		limiterI, _ := s.rateLimiters.LoadOrStore(ip, newIPRateLimiter(60, 20))
 		limiter, ok := limiterI.(*ipRateLimiter)
