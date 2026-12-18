@@ -101,7 +101,7 @@ func defaultServerConfig() *ServerConfig {
 	return &ServerConfig{
 		Server: ServerSettings{
 			Address:          "0.0.0.0",
-			Port:             50051,
+			Port:             4426, // gRPC control plane (ADR-021)
 			ConfigPath:       DefaultServerConfigPath,
 			LogLevel:         "info",
 			HeartbeatTimeout: heartbeat,
@@ -119,7 +119,7 @@ func defaultAgentConfig() *AgentConfig {
 		Agent: AgentSettings{
 			ID:           "agent-01",
 			Name:         "my-agent",
-			ServerAddr:   "localhost:50051",
+			ServerAddr:   "localhost:4426",
 			ConfigPath:   DefaultAgentConfigPath,
 			LogLevel:     "info",
 			TickInterval: tick,
