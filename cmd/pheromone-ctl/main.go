@@ -394,8 +394,27 @@ func runAgentsGet(c *client, args []string, output string) int {
 
 	printOutput(agent, *outputFlag, func(v interface{}) {
 		printAgentsTable([]agentRow{agent})
+		printAgentIdentityDetails(agent)
 	})
 	return 0
+}
+
+// printAgentIdentityDetails prints an agent's credentials and refused
+// registrations that claimed its ID, under the table.
+func printAgentIdentityDetails(a agentRow) {
+	for _, id := range a.Identities {
+		line := fmt.Sprintf("\nIdentity: %s %s", id.Type, id.Value)
+		if id.Label != "" {
+			line += " (" + id.Label + ")"
+		}
+		fmt.Println(line)
+	}
+	if len(a.Conflicts) > 0 {
+		fmt.Printf("\nID clashes (refused registrations, newest last):\n")
+		for _, c := range a.Conflicts {
+			fmt.Printf("  %s  %s  %s\n", c.At.Format(time.RFC3339), c.Owner, c.RemoteAddr)
+		}
+	}
 }
 
 // -------------------------------------------------------------------------

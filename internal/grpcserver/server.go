@@ -77,8 +77,12 @@ func New(opts Options) (*Server, error) {
 		opts.Duration = metrics.GRPCDurationSeconds
 	}
 
+	interceptors := []grpc.UnaryServerInterceptor{redUnaryInterceptor(opts.Requests, opts.Duration)}
+	if opts.TLSClientCAFile != "" {
+		interceptors = append(interceptors, identityUnaryInterceptor())
+	}
 	serverOpts := []grpc.ServerOption{
-		grpc.ChainUnaryInterceptor(redUnaryInterceptor(opts.Requests, opts.Duration)),
+		grpc.ChainUnaryInterceptor(interceptors...),
 	}
 
 	tlsConfig, err := buildTLSConfig(opts)

@@ -148,7 +148,9 @@ implemented for the gRPC control plane (port 4426, ADR-021):
   plus `agent.tls_cert_file`/`tls_key_file`. Insecure mode (no TLS) stays for
   local testing and logs a `SECURITY WARNING`; server TLS without a client CA
   logs that any client can register.
-- **D2 steps 1–2 done.** Under mutual TLS the agent's identity is its
+- **D2 steps 1–2 done.** A unary identity interceptor (first link of the D2
+  chain) reads the verified client certificate and stores the identity in the
+  request context. Under mutual TLS the agent's identity is its
   certificate's Subject Common Name, else its first DNS SAN. A caller with no
   usable identity gets `Unauthenticated`; an `agent_id` that differs from it
   gets `PermissionDenied`. The agent defaults its ID to its certificate

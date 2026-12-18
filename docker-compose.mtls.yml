@@ -14,12 +14,17 @@
 
 services:
   pheromone-server:
+    # Only the files each container needs are mounted; the CA key stays on the host.
     volumes:
       - ./deploy/mtls/server.yaml:/etc/pheromone/server/server.yaml:ro
-      - ./deploy/certs:/etc/pheromone/tls:ro
+      - ./deploy/certs/ca.pem:/etc/pheromone/tls/ca.pem:ro
+      - ./deploy/certs/server.pem:/etc/pheromone/tls/server.pem:ro
+      - ./deploy/certs/server-key.pem:/etc/pheromone/tls/server-key.pem:ro
 
   pheromone-agent-1:
     command: ["run"]
     volumes:
       - ./deploy/mtls/agent-01.yaml:/etc/pheromone/agent/agent.yaml:ro
-      - ./deploy/certs:/etc/pheromone/tls:ro
+      - ./deploy/certs/ca.pem:/etc/pheromone/tls/ca.pem:ro
+      - ./deploy/certs/agents/agent-01.pem:/etc/pheromone/tls/agents/agent-01.pem:ro
+      - ./deploy/certs/agents/agent-01-key.pem:/etc/pheromone/tls/agents/agent-01-key.pem:ro

@@ -1008,3 +1008,19 @@ func TestAgentsGetJSONShowsIdentityAndConflicts(t *testing.T) {
 		}
 	}
 }
+
+func TestAgentsGetTableShowsIdentityAndConflicts(t *testing.T) {
+	srv := newTestServer(t)
+	defer srv.Close()
+
+	out := captureStdout(t, func() {
+		if code := run([]string{"--server", srv.URL, "--token", "tok", "agents", "get", "agent-os-01"}); code != 0 {
+			t.Errorf("expected exit code 0, got %d", code)
+		}
+	})
+	for _, want := range []string{"Identity: tls-cert CN=agent-os-01", "ID clashes", "cert:abc"} {
+		if !containsStr(out, want) {
+			t.Errorf("expected %q in table output, got: %s", want, out)
+		}
+	}
+}
