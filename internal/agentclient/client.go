@@ -14,8 +14,10 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/status"
 
 	pbv1 "github.com/abuxton/pheromone/internal/proto/pheromone/v1"
 )
@@ -23,12 +25,22 @@ import (
 // AgentType is reported to the server for the native Go agent.
 const AgentType = "native-go"
 
-// Dial opens a client connection to the server at addr. When caFile is set the
-// connection uses TLS and verifies the server against that CA; otherwise it is
-// plaintext (insecure mode, for local and testing). The connection is lazy:
-// failures surface on the first call.
-func Dial(addr, caFile string) (*grpc.ClientConn, error) {
-	creds, err := transportCredentials(caFile)
+// TLSFiles are the agent's TLS settings.
+type TLSFiles struct {
+	// CAFile verifies the server. Empty means plaintext (insecure mode).
+	CAFile string
+	// CertFile and KeyFile are the client certificate for mutual TLS.
+	CertFile string
+	KeyFile  string
+}
+
+// Dial opens a client connection to the server at addr. With a CA file the
+// connection uses TLS and verifies the server against that CA, and with a
+// client certificate as well it uses mutual TLS; with neither it is plaintext
+// (insecure mode, for local and testing). The connection is lazy: failures
+// surface on the first call.
+func Dial(addr string, files TLSFiles) (*grpc.ClientConn, error) {
+	creds, err := transportCredentials(files)
 	if err != nil {
 		return nil, err
 	}
@@ -39,19 +51,33 @@ func Dial(addr, caFile string) (*grpc.ClientConn, error) {
 	return conn, nil
 }
 
-func transportCredentials(caFile string) (credentials.TransportCredentials, error) {
-	if caFile == "" {
+func transportCredentials(files TLSFiles) (credentials.TransportCredentials, error) {
+	if (files.CertFile == "") != (files.KeyFile == "") {
+		return nil, errors.New("agentclient: client certificate and key must be set together")
+	}
+	if files.CAFile == "" {
+		if files.CertFile != "" {
+			return nil, errors.New("agentclient: a client certificate (mutual TLS) needs a CA file to verify the server")
+		}
 		return insecure.NewCredentials(), nil
 	}
-	pem, err := os.ReadFile(caFile) // #nosec G304 -- path comes from operator config
+	pem, err := os.ReadFile(files.CAFile) // #nosec G304 -- path comes from operator config
 	if err != nil {
 		return nil, fmt.Errorf("agentclient: read CA file: %w", err)
 	}
 	pool := x509.NewCertPool()
 	if !pool.AppendCertsFromPEM(pem) {
-		return nil, fmt.Errorf("agentclient: no certificates found in %s", caFile)
+		return nil, fmt.Errorf("agentclient: no certificates found in %s", files.CAFile)
 	}
-	return credentials.NewTLS(&tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}), nil
+	cfg := &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
+	if files.CertFile != "" {
+		cert, err := tls.LoadX509KeyPair(files.CertFile, files.KeyFile)
+		if err != nil {
+			return nil, fmt.Errorf("agentclient: load client certificate: %w", err)
+		}
+		cfg.Certificates = []tls.Certificate{cert}
+	}
+	return credentials.NewTLS(cfg), nil
 }
 
 // Options configures Run.
@@ -156,7 +182,16 @@ func register(ctx context.Context, opts Options, log *slog.Logger) (serverID str
 			}
 			return resp.GetServerId(), false, nil
 		}
-		log.Warn("registration failed; retrying", "attempt", attempt, "retry_in", backoff.String(), "error", err)
+		switch status.Code(err) {
+		case codes.PermissionDenied, codes.Unauthenticated, codes.InvalidArgument:
+			// Retrying cannot help: the agent's identity or certificate is wrong.
+			return "", false, fmt.Errorf("agentclient: registration refused: %w", err)
+		case codes.AlreadyExists:
+			log.Error("registration refused: another agent that is online holds this agent ID; retrying until it goes stale",
+				"attempt", attempt, "retry_in", backoff.String(), "error", err)
+		default:
+			log.Warn("registration failed; retrying", "attempt", attempt, "retry_in", backoff.String(), "error", err)
+		}
 		if !sleep(ctx, backoff) {
 			return "", true, nil
 		}

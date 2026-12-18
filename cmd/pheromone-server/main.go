@@ -40,6 +40,8 @@ Commands:
   serve             Start the management UI and REST API HTTP server, and the
                     gRPC control plane agents register with (server.port, default 4426)
   ui hash-password  Generate a password hash suitable for ui.users[*].password_hash
+  certs init        Create a development CA, server certificate and agent
+                    certificates for mutual TLS (dev and test only)
 
 Global Flags:
   --config-path <dir>   Directory containing server configuration files
@@ -50,6 +52,13 @@ Config Generate Flags:
   --component <name>    Component to generate config for:
                         server, twin, listener, all (default: all)
   --output  <path>      Output file path (default: <config-path>/<component>.<format>)
+
+Certs Init Flags:
+  --dir <dir>             Output directory (default: ./certs)
+  --server-name <names>   Comma-separated DNS names or IPs for the server
+                          certificate (default: localhost,127.0.0.1)
+  --agent <name>          Issue an agent certificate with this identity;
+                          repeat for more agents
 
 Serve Flags:
   --ui-addr <addr>                Override the UI bind address (default: from config or 0.0.0.0)
@@ -128,6 +137,8 @@ func run(args []string) int {
 		return runServe(remaining[1:], *configPath)
 	case "ui":
 		return runUI(remaining[1:])
+	case "certs":
+		return runCerts(remaining[1:])
 	default:
 		fmt.Fprintf(os.Stderr, "unknown command %q\n\n%s", remaining[0], usageText)
 		return 1
@@ -427,20 +438,25 @@ func newGRPCServer(cfg *config.ServerConfig, store grpcserver.AgentStore, log *s
 		serverID = "pheromone-server"
 	}
 	gs, err := grpcserver.New(grpcserver.Options{
-		Store:       store,
-		ServerID:    serverID,
-		TLSCertFile: cfg.Server.TLSCertFile,
-		TLSKeyFile:  cfg.Server.TLSKeyFile,
-		Log:         log,
+		Store:           store,
+		ServerID:        serverID,
+		TLSCertFile:     cfg.Server.TLSCertFile,
+		TLSKeyFile:      cfg.Server.TLSKeyFile,
+		TLSClientCAFile: cfg.Server.TLSClientCAFile,
+		Log:             log,
 	})
 	if err != nil {
 		return nil, "", fmt.Errorf("gRPC server: %w", err)
 	}
-	if !gs.TLS() {
+	switch {
+	case !gs.TLS():
 		log.Warn("SECURITY WARNING: gRPC control plane is running without TLS (insecure mode). " +
-			"Set server.tls_cert_file and server.tls_key_file before deploying outside local testing.")
+			"Set server.tls_cert_file, server.tls_key_file and server.tls_client_ca_file before deploying outside local testing.")
+	case !gs.MutualTLS():
+		log.Warn("SECURITY WARNING: gRPC control plane uses TLS without client certificates; any client can register. " +
+			"Set server.tls_client_ca_file to require mutual TLS.")
 	}
-	log.Info("starting pheromone gRPC control plane", "addr", addr, "tls", gs.TLS())
+	log.Info("starting pheromone gRPC control plane", "addr", addr, "tls", gs.TLS(), "mutual_tls", gs.MutualTLS())
 	return gs, addr, nil
 }
 

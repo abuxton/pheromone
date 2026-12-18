@@ -128,11 +128,47 @@ developers to run the same checks locally.
 
 ### Open Items (Phase 2)
 
-- Implement gRPC server TLS wiring (D1)
-- Implement gRPC authentication + authorisation interceptors (D2)
+- ~~Implement gRPC server TLS wiring (D1)~~ — done, see Amendment 2026-12-18
+- Implement gRPC authorisation (D2 steps 3–4: `AccessPolicy.Check` and per-call audit); steps 1–2 done, see Amendment 2026-12-18
+- Automatic certificate enrolment for agents (Until FEAT-8) and cloud instance identity (FEAT-9)
 - Add per-destination webhook secrets
 - Implement skill execution sandboxing (namespaces + seccomp)
 - Support secret injection from environment variables or Vault
+
+---
+
+## Amendment 2026-12-18 — mutual TLS and agent identity (FEAT-7, #133)
+
+Status stays **Accepted**. This records how D1 and the first half of D2 were
+implemented for the gRPC control plane (port 4426, ADR-021):
+
+- **D1 done.** `server.tls_cert_file`/`tls_key_file` serve TLS 1.2+. Setting
+  `server.tls_client_ca_file` turns on mutual TLS (`RequireAndVerifyClientCert`);
+  it is refused without the server pair. Agents use `agent.tls_ca_cert_file`
+  plus `agent.tls_cert_file`/`tls_key_file`. Insecure mode (no TLS) stays for
+  local testing and logs a `SECURITY WARNING`; server TLS without a client CA
+  logs that any client can register.
+- **D2 steps 1–2 done.** A unary identity interceptor (first link of the D2
+  chain) reads the verified client certificate and stores the identity in the
+  request context. Under mutual TLS the agent's identity is its
+  certificate's Subject Common Name, else its first DNS SAN. A caller with no
+  usable identity gets `Unauthenticated`; an `agent_id` that differs from it
+  gets `PermissionDenied`. The agent defaults its ID to its certificate
+  identity; `agent.id` may only repeat it. Steps 3–4 (`AccessPolicy.Check`,
+  per-call audit) remain open.
+- **Clash rule.** Each registration has an owner: the certificate's SHA-256
+  fingerprint under mutual TLS, or the reported hostname in insecure mode. A
+  different owner claiming the ID of an **online** agent is refused with
+  `AlreadyExists`, logged, audited (`agent.register`/`denied`), broadcast as
+  `agent.conflict`, and kept on the agent's `conflicts` list (last 5). Claiming
+  a **stale** agent's ID is allowed and audited as a takeover. Heartbeats from a
+  different certificate are not acknowledged.
+- **Development certificates.** `pheromone-server certs init` creates a dev CA,
+  server and agent certificates (ECDSA P-256, one year, keys `0600`,
+  idempotent). Production uses its own CA. `make compose-up-mtls` runs the
+  compose stack with mutual TLS.
+- Out of scope here: certificate rotation without restart, revocation, TLS on
+  the stream port 4427, and the UI.
 
 ---
 

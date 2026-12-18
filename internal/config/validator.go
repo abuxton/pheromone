@@ -37,6 +37,9 @@ func ValidateServerConfig(cfg *ServerConfig) error {
 	if (cfg.Server.TLSCertFile != "") != (cfg.Server.TLSKeyFile != "") {
 		errs = append(errs, "server.tls_cert_file and server.tls_key_file must both be set or both be empty")
 	}
+	if cfg.Server.TLSClientCAFile != "" && cfg.Server.TLSCertFile == "" {
+		errs = append(errs, "server.tls_client_ca_file (mutual TLS) requires server.tls_cert_file and server.tls_key_file")
+	}
 
 	twinIDs := make(map[string]int)
 	for i, twin := range cfg.Twins {
@@ -160,6 +163,13 @@ func ValidateAgentConfig(cfg *AgentConfig) error {
 
 	if cfg.Agent.ServerAddr == "" {
 		errs = append(errs, "agent.server_addr is required")
+	}
+
+	if (cfg.Agent.TLSCertFile != "") != (cfg.Agent.TLSKeyFile != "") {
+		errs = append(errs, "agent.tls_cert_file and agent.tls_key_file must both be set or both be empty")
+	}
+	if cfg.Agent.TLSCertFile != "" && cfg.Agent.TLSCACertFile == "" {
+		errs = append(errs, "agent.tls_cert_file (mutual TLS) requires agent.tls_ca_cert_file to verify the server")
 	}
 
 	validLogLevels := map[string]bool{"debug": true, "info": true, "warn": true, "error": true}

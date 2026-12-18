@@ -1,0 +1,7 @@
+# Agent config for the mutual TLS compose overlay (docker-compose.mtls.yml).
+# The agent ID comes from the certificate's Common Name (agent-01).
+agent:
+  server_addr: pheromone-server:4426
+  tls_ca_cert_file: /etc/pheromone/tls/ca.pem
+  tls_cert_file: /etc/pheromone/tls/agents/agent-01.pem
+  tls_key_file: /etc/pheromone/tls/agents/agent-01-key.pem

@@ -69,6 +69,12 @@ type ServerSettings struct {
 	// TLSKeyFile is the path to the TLS private key file. Leave empty to disable TLS.
 	TLSKeyFile string `json:"tls_key_file,omitempty" yaml:"tls_key_file,omitempty"`
 
+	// TLSClientCAFile is the path to the CA certificate (PEM) that signs agent
+	// client certificates. Setting it turns on mutual TLS for the gRPC control
+	// plane: agents must present a certificate signed by this CA, and an agent's
+	// ID is taken from its certificate (ADR-014). Requires TLSCertFile/TLSKeyFile.
+	TLSClientCAFile string `json:"tls_client_ca_file,omitempty" yaml:"tls_client_ca_file,omitempty"`
+
 	// HeartbeatTimeout is the maximum interval between agent heartbeats before the
 	// server marks an agent as stale. Default: 30s.
 	HeartbeatTimeout time.Duration `json:"heartbeat_timeout,omitempty" yaml:"heartbeat_timeout,omitempty"`
@@ -111,6 +117,13 @@ type AgentSettings struct {
 
 	// TLSCACertFile is the path to the CA certificate used to verify the server's TLS certificate.
 	TLSCACertFile string `json:"tls_ca_cert_file,omitempty" yaml:"tls_ca_cert_file,omitempty"`
+
+	// TLSCertFile and TLSKeyFile are the agent's client certificate and key
+	// (PEM) for mutual TLS. When set, the agent's ID defaults to the
+	// certificate's identity (Common Name, else first DNS SAN). Requires
+	// TLSCACertFile.
+	TLSCertFile string `json:"tls_cert_file,omitempty" yaml:"tls_cert_file,omitempty"`
+	TLSKeyFile  string `json:"tls_key_file,omitempty" yaml:"tls_key_file,omitempty"`
 }
 
 // DistributionSettings mirrors skill.DistributionConfig in a serialisable form.

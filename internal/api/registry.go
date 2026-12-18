@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"time"
 )
 
@@ -10,6 +11,13 @@ const (
 	AgentStatusOnline = "online"
 	AgentStatusStale  = "stale"
 )
+
+// ErrAgentIDClash is returned by RegisterAgent when another owner already
+// holds the agent ID and that agent is online.
+var ErrAgentIDClash = errors.New("agent ID is registered to another owner")
+
+// maxConflicts is how many refused registrations an agent keeps.
+const maxConflicts = 5
 
 // AgentRegistration is what an agent reports when it registers over gRPC
 // (pheromone.v1.AgentRegistry.Register).
@@ -20,13 +28,26 @@ type AgentRegistration struct {
 	Hostname string
 	TwinIDs  []string
 	Metadata map[string]string
+
+	// Owner identifies who is registering: "cert:<sha256>" under mutual TLS,
+	// or "host:<hostname>" in insecure mode. Two registrations for the same
+	// ID with different owners clash.
+	Owner string
+	// Identity is the TLS certificate identity, when there is one.
+	Identity *AgentIdentity
+	// RemoteAddr is the caller's network address, for the audit log.
+	RemoteAddr string
 }
 
 // RegisterAgent stores or updates an agent that registered over gRPC and marks
-// it online. A registration for an ID the server already holds updates that
-// record, so a restarted agent reconnects cleanly. It reports whether the ID
-// was already known. It is safe to call concurrently.
-func (s *Server) RegisterAgent(reg AgentRegistration, now time.Time) (existing bool) {
+// it online. It reports whether the ID was already known.
+//
+// The same owner re-registering (an agent restarting) updates its record. A
+// different owner claiming the ID of an online agent is refused with
+// ErrAgentIDClash, recorded on the existing agent and audited. A different
+// owner claiming the ID of a stale agent takes it over, which is also audited.
+// It is safe to call concurrently.
+func (s *Server) RegisterAgent(reg AgentRegistration, now time.Time) (existing bool, err error) {
 	now = now.UTC()
 	name := reg.Name
 	if name == "" {
@@ -35,6 +56,28 @@ func (s *Server) RegisterAgent(reg AgentRegistration, now time.Time) (existing b
 
 	s.mu.Lock()
 	a, existing := s.agents[reg.ID]
+	takeover := false
+	if existing && a.heartbeats && a.owner != reg.Owner {
+		if a.Status == AgentStatusOnline {
+			conflicts := make([]AgentConflict, 0, maxConflicts)
+			if n := len(a.Conflicts); n >= maxConflicts {
+				conflicts = append(conflicts, a.Conflicts[n-maxConflicts+1:]...)
+			} else {
+				conflicts = append(conflicts, a.Conflicts...)
+			}
+			conflicts = append(conflicts, AgentConflict{At: now, Owner: reg.Owner, RemoteAddr: reg.RemoteAddr})
+			a.Conflicts = conflicts
+			s.mu.Unlock()
+
+			s.log.Warn("agent ID clash: registration refused",
+				"agent_id", reg.ID, "claimed_by", reg.Owner, "remote_addr", reg.RemoteAddr)
+			s.addAuditEntry("agent:"+reg.ID, "agent", "agent.register", reg.ID, reg.RemoteAddr, "denied",
+				"agent ID clash: claimed by "+reg.Owner+" while registered to another owner")
+			s.broadcast(Event{Type: "agent.conflict", Payload: map[string]string{"id": reg.ID, "claimed_by": reg.Owner}})
+			return true, ErrAgentIDClash
+		}
+		takeover = true
+	}
 	if !existing {
 		a = &Agent{ID: reg.ID, RegisteredAt: now}
 		s.agents[reg.ID] = a
@@ -44,23 +87,34 @@ func (s *Server) RegisterAgent(reg AgentRegistration, now time.Time) (existing b
 	a.Hostname = reg.Hostname
 	a.TwinIDs = append([]string(nil), reg.TwinIDs...)
 	a.Metadata = copyStringMap(reg.Metadata)
+	a.Identities = nil
+	if reg.Identity != nil {
+		a.Identities = []AgentIdentity{*reg.Identity}
+	}
 	a.Status = AgentStatusOnline
 	a.LastSeen = now
+	a.owner = reg.Owner
 	a.heartbeats = true
 	s.syncMetrics()
 	s.mu.Unlock()
 
+	if takeover {
+		s.log.Warn("agent ID taken over from a stale agent", "agent_id", reg.ID, "new_owner", reg.Owner, "remote_addr", reg.RemoteAddr)
+		s.addAuditEntry("agent:"+reg.ID, "agent", "agent.register", reg.ID, reg.RemoteAddr, "allowed",
+			"agent ID taken over from a stale agent by "+reg.Owner)
+	}
 	s.broadcast(Event{Type: "agent.registered", Payload: map[string]string{"id": reg.ID}})
-	return existing
+	return existing, nil
 }
 
 // RecordHeartbeat records a heartbeat from a gRPC-registered agent and marks
-// it online. It returns false when the server does not know the agent, which
-// tells the agent to register again. It is safe to call concurrently.
-func (s *Server) RecordHeartbeat(id string, now time.Time) bool {
+// it online. It returns false when the server does not know the agent, or the
+// agent is registered to a different owner (an empty owner skips that check);
+// either tells the agent to register again. It is safe to call concurrently.
+func (s *Server) RecordHeartbeat(id, owner string, now time.Time) bool {
 	s.mu.Lock()
 	a, ok := s.agents[id]
-	if !ok || !a.heartbeats {
+	if !ok || !a.heartbeats || (owner != "" && a.owner != owner) {
 		s.mu.Unlock()
 		return false
 	}

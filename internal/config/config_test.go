@@ -772,3 +772,63 @@ func TestValidateUIConfig_TrustedProxies(t *testing.T) {
 		t.Fatalf("expected ui.trusted_proxies error, got %v", err)
 	}
 }
+
+func TestValidateServerConfig_ClientCARequiresServerTLS(t *testing.T) {
+	cfg := &config.ServerConfig{Server: config.ServerSettings{Port: 4426, TLSClientCAFile: "/ca.pem"}}
+	if err := config.ValidateServerConfig(cfg); err == nil {
+		t.Fatal("expected error for tls_client_ca_file without server TLS")
+	}
+	cfg.Server.TLSCertFile, cfg.Server.TLSKeyFile = "/cert.pem", "/key.pem"
+	if err := config.ValidateServerConfig(cfg); err != nil {
+		t.Fatalf("mutual TLS config should be valid, got: %v", err)
+	}
+}
+
+func TestValidateAgentConfig_ClientCertificate(t *testing.T) {
+	base := config.AgentSettings{ServerAddr: "localhost:4426", LogLevel: "info"}
+
+	partial := base
+	partial.TLSCertFile = "/agent.pem"
+	partial.TLSCACertFile = "/ca.pem"
+	if err := config.ValidateAgentConfig(&config.AgentConfig{Agent: partial}); err == nil {
+		t.Error("expected error for agent cert without key")
+	}
+
+	noCA := base
+	noCA.TLSCertFile, noCA.TLSKeyFile = "/agent.pem", "/agent-key.pem"
+	if err := config.ValidateAgentConfig(&config.AgentConfig{Agent: noCA}); err == nil {
+		t.Error("expected error for agent cert without tls_ca_cert_file")
+	}
+
+	full := noCA
+	full.TLSCACertFile = "/ca.pem"
+	if err := config.ValidateAgentConfig(&config.AgentConfig{Agent: full}); err != nil {
+		t.Errorf("mutual TLS agent config should be valid, got: %v", err)
+	}
+}
+
+func TestLoadMergesMutualTLSKeys(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "server.yaml"), []byte("server:\n  tls_client_ca_file: /ca.pem\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.LoadServerConfig(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Server.TLSClientCAFile != "/ca.pem" {
+		t.Errorf("TLSClientCAFile = %q, want /ca.pem", cfg.Server.TLSClientCAFile)
+	}
+
+	agentDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(agentDir, "agent.yaml"), []byte("agent:\n  tls_cert_file: /a.pem\n  tls_key_file: /a-key.pem\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	acfg, err := config.LoadAgentConfig(agentDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if acfg.Agent.TLSCertFile != "/a.pem" || acfg.Agent.TLSKeyFile != "/a-key.pem" {
+		t.Errorf("agent TLS files = %q, %q", acfg.Agent.TLSCertFile, acfg.Agent.TLSKeyFile)
+	}
+}

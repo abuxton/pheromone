@@ -38,7 +38,7 @@ The project is in early development. Twenty-plus ADRs are written (see [`docs/ad
 | Users, roles, API keys, audit log | ✅ Running (in-memory) | `internal/api/auth.go` (ADR-015, #129) |
 | `pheromone-ctl` REST client | ✅ Available | `cmd/pheromone-ctl` (Homebrew + release workflow) |
 | Skill framework, builtin + ADR-020 skills, reasoning traces | 🧩 Library only | `internal/skill` — agent loop not started ([#135](https://github.com/abuxton/pheromone/issues/135)) |
-| gRPC agent registration and heartbeat (AgentRegistry, port 4426) | ✅ Running in `pheromone-server` and `pheromone-agent run` | `internal/grpcserver`, `internal/agentclient` — plaintext locally, server TLS optional; mutual TLS and the other three services to follow ([#133](https://github.com/abuxton/pheromone/issues/133)) |
+| gRPC agent registration and heartbeat (AgentRegistry, port 4426) | ✅ Running in `pheromone-server` and `pheromone-agent run` | `internal/grpcserver`, `internal/agentclient`, `internal/pki` — plaintext locally, server TLS or mutual TLS with certificate-bound agent IDs and clash reporting (ADR-014); the other three services to follow ([#133](https://github.com/abuxton/pheromone/issues/133)) |
 | Hybrid in-memory + etcd persistence | 🧩 Validated in benchmarks only | `internal/store` — server state is in-memory demo data ([#134](https://github.com/abuxton/pheromone/issues/134)) |
 | AI reasoning engine (Ollama / llamafile / remote) | ⏳ Rule-based fallback only | ADR-008 ([#136](https://github.com/abuxton/pheromone/issues/136)) |
 | Post-action hooks, NATS log streaming | 🧩 Library only | `internal/hooks`, `internal/logging` ([#137](https://github.com/abuxton/pheromone/issues/137)) |
@@ -130,6 +130,9 @@ make compose-logs-server
 
 # Follow agent logs
 make compose-logs-agents
+
+# Start with mutual TLS on the gRPC control plane (dev certificates in deploy/certs)
+make compose-up-mtls
 
 # Start with PostgreSQL dataplane (ADR-016)
 make compose-up-postgres

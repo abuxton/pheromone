@@ -1,0 +1,35 @@
+# Mutual TLS overlay for the gRPC control plane (ADR-014).
+#
+#   make compose-up-mtls
+#
+# which runs `pheromone-server certs init` into ./deploy/certs (git-ignored)
+# and then:
+#
+#   PHEROMONE_UID=$(id -u) PHEROMONE_GID=$(id -g) \
+#     docker compose -f docker-compose.yml -f docker-compose.mtls.yml up -d
+#
+# The server requires agent client certificates signed by the dev CA, and
+# pheromone-agent-1 connects as agent-01 (its certificate's Common Name).
+# The default docker-compose.yml stays in insecure mode for quick testing.
+# Development certificates only: production brings its own CA.
+
+services:
+  pheromone-server:
+    # Run as the user who owns the 0600 dev keys (set by make compose-up-mtls;
+    # defaults to the image's nonroot UID 65532).
+    user: "${PHEROMONE_UID:-65532}:${PHEROMONE_GID:-65532}"
+    # Only the files each container needs are mounted; the CA key stays on the host.
+    volumes:
+      - ./deploy/mtls/server.yaml:/etc/pheromone/server/server.yaml:ro
+      - ./deploy/certs/ca.pem:/etc/pheromone/tls/ca.pem:ro
+      - ./deploy/certs/server.pem:/etc/pheromone/tls/server.pem:ro
+      - ./deploy/certs/server-key.pem:/etc/pheromone/tls/server-key.pem:ro
+
+  pheromone-agent-1:
+    user: "${PHEROMONE_UID:-65532}:${PHEROMONE_GID:-65532}"
+    command: ["run"]
+    volumes:
+      - ./deploy/mtls/agent-01.yaml:/etc/pheromone/agent/agent.yaml:ro
+      - ./deploy/certs/ca.pem:/etc/pheromone/tls/ca.pem:ro
+      - ./deploy/certs/agents/agent-01.pem:/etc/pheromone/tls/agents/agent-01.pem:ro
+      - ./deploy/certs/agents/agent-01-key.pem:/etc/pheromone/tls/agents/agent-01-key.pem:ro

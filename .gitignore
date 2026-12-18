@@ -290,4 +290,6 @@ zsdoc/data
 # Build artifacts (root-anchored so cmd/pheromone-*/ sources are not ignored)
 /pheromone-agent
 /pheromone-server
+# Dev mTLS certificates from `make compose-certs`
+/deploy/certs/
 tmp/
