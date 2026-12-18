@@ -206,9 +206,9 @@ func (s *Server) handleAgent(w http.ResponseWriter, r *http.Request) {
 	id := path
 	switch r.Method {
 	case http.MethodGet:
-		s.mu.RLock()
-		a, ok := s.agents[id]
-		s.mu.RUnlock()
+		// Copy under the lock: gRPC registration and heartbeats update agents
+		// concurrently (RegisterAgent replaces slices and maps, never mutates them).
+		a, ok := s.LookupAgent(id)
 		if !ok {
 			writeError(w, http.StatusNotFound, fmt.Sprintf("agent %q not found", id))
 			return

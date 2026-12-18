@@ -105,15 +105,15 @@ func (s *Server) MarkStaleAgents(now time.Time, timeout time.Duration) []string 
 }
 
 // RunStaleSweep calls MarkStaleAgents periodically until ctx is cancelled.
-// It checks a few times per timeout, so an agent turns stale no later than
-// about timeout plus a third of it after its last heartbeat.
+// It sweeps every second (or every tenth of a shorter timeout), so an agent
+// turns stale within about a second of the timeout passing.
 func (s *Server) RunStaleSweep(ctx context.Context, timeout time.Duration) {
 	if timeout <= 0 {
 		return
 	}
-	interval := timeout / 3
-	if interval < time.Second {
-		interval = time.Second
+	interval := min(timeout/10, time.Second)
+	if interval < 10*time.Millisecond {
+		interval = 10 * time.Millisecond
 	}
 	t := time.NewTicker(interval)
 	defer t.Stop()
