@@ -120,6 +120,10 @@ func (r *AgentRegistry) Register(ctx context.Context, req *pbv1.RegisterRequest)
 	if errors.Is(err, api.ErrAgentIDClash) {
 		return nil, errAgentIDClash //nolint:wrapcheck // gRPC status errors must reach the client unwrapped
 	}
+	if errors.Is(err, api.ErrStoreUnavailable) {
+		// The database is down: the agent retries with backoff.
+		return nil, status.Error(codes.Unavailable, "registration could not be saved; try again") //nolint:wrapcheck // gRPC status
+	}
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "register: %v", err) //nolint:wrapcheck // gRPC status
 	}

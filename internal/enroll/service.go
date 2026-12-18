@@ -118,6 +118,9 @@ type Options struct {
 	ServerCA *x509.Certificate // the CA agents use to verify the server
 	CertTTL  time.Duration
 	Tokens   *Tokens
+	// Store saves tokens and enrolment records (FEAT-2); nil keeps them in
+	// memory only. Call Manager.Restore to load what it holds.
+	Store Store
 	// Verifier checks enrolment credentials; nil means join tokens from Tokens.
 	Verifier BootstrapVerifier
 	Agents   AgentLookup
@@ -254,7 +257,13 @@ func (m *Manager) Enroll(ctx context.Context, req *pbv1.EnrollRequest) (*pbv1.En
 		m.mu.Unlock()
 		return nil, m.deny(now, name, remote, ErrAlreadyEnrolled)
 	}
-	m.enrolled[name] = Record{AgentName: name, Fingerprint: fp, EnrolledAt: now, ExpiresAt: cert.NotAfter, RemoteAddr: remote}
+	rec := Record{AgentName: name, Fingerprint: fp, EnrolledAt: now, ExpiresAt: cert.NotAfter, RemoteAddr: remote}
+	if err := m.saveRecord(ctx, rec); err != nil {
+		m.mu.Unlock()
+		m.opts.Log.Error("enrolment failed: could not save the record", "agent_name", name, "error", err)
+		return nil, status.Error(codes.Unavailable, "enrolment could not be saved; try again") //nolint:wrapcheck // gRPC status
+	}
+	m.enrolled[name] = rec
 	m.mu.Unlock()
 
 	m.opts.Log.Info("agent enrolled", "agent_name", name, "fingerprint", fp, "remote_addr", remote)
@@ -311,4 +320,43 @@ func (m *Manager) isEnrolled(name string) bool {
 	defer m.mu.Unlock()
 	_, ok := m.enrolled[name]
 	return ok
+}
+
+// Restore loads stored join tokens and enrolment records from Options.Store,
+// and makes later changes go there. Call it once, before serving.
+func (m *Manager) Restore(ctx context.Context) error {
+	st := m.opts.Store
+	if st == nil {
+		return nil
+	}
+	tokens, err := st.LoadTokens(ctx)
+	if err != nil {
+		return fmt.Errorf("enroll: load tokens: %w", err)
+	}
+	records, err := st.LoadRecords(ctx)
+	if err != nil {
+		return fmt.Errorf("enroll: load records: %w", err)
+	}
+	if err := m.opts.Tokens.restore(st, tokens); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	for _, r := range records {
+		m.enrolled[r.AgentName] = r
+	}
+	m.mu.Unlock()
+	return nil
+}
+
+// saveRecord writes r to the Store, if there is one.
+func (m *Manager) saveRecord(ctx context.Context, r Record) error {
+	if m.opts.Store == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), storeTimeout)
+	defer cancel()
+	if err := m.opts.Store.SaveRecord(ctx, r); err != nil {
+		return fmt.Errorf("enroll: save record: %w", err)
+	}
+	return nil
 }

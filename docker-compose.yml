@@ -3,55 +3,16 @@
 #   4427 - gRPC Telemetry Plane (TelemetryStream)
 #   443  - HTTPS REST API (Phase 2)
 #   80   - HTTP REST API (redirect to 443 in production)
-#   2379 - etcd client
-#   2380 - etcd peer
-#   5432 - PostgreSQL (profile: postgres, ADR-016)
+#   5432 - PostgreSQL server state (ADR-016), bound to 127.0.0.1
 #   8081 - Pheromone management server (HTTP)
 #   9090 - Prometheus
 #   3000 - Grafana
 #
 # Profiles:
-#   (default) - etcd, NATS, server, agents, Prometheus, Grafana
-#   postgres  - adds PostgreSQL dataplane (ADR-016)
+#   (default) - PostgreSQL, NATS, server, agents, Prometheus, Grafana
 #   testing   - adds pheromone-ctl for interactive testing
 
 services:
-  etcd:
-    image: quay.io/coreos/etcd:v3.5.16
-    container_name: pheromone-etcd
-    environment:
-      - ETCD_NAME=etcd0
-      - ETCD_ADVERTISE_CLIENT_URLS=http://0.0.0.0:2379
-      - ETCD_LISTEN_CLIENT_URLS=http://0.0.0.0:2379
-      - ETCD_INITIAL_ADVERTISE_PEER_URLS=http://0.0.0.0:2380
-      - ETCD_LISTEN_PEER_URLS=http://0.0.0.0:2380
-      - ETCD_INITIAL_CLUSTER=etcd0=http://0.0.0.0:2380
-      - ETCD_INITIAL_CLUSTER_TOKEN=etcd-cluster
-      - ETCD_INITIAL_CLUSTER_STATE=new
-    ports:
-      - "2379:2379"
-      - "2380:2380"
-    volumes:
-      - etcd-data:/etcd-data
-    networks:
-      - pheromone-network
-    healthcheck:
-      test: ["CMD", "/usr/local/bin/etcdctl", "endpoint", "health"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    command:
-      - /usr/local/bin/etcd
-      - --data-dir=/etcd-data
-      - --name=etcd0
-      - --listen-client-urls=http://0.0.0.0:2379
-      - --advertise-client-urls=http://0.0.0.0:2379
-      - --listen-peer-urls=http://0.0.0.0:2380
-      - --initial-advertise-peer-urls=http://0.0.0.0:2380
-      - --initial-cluster=etcd0=http://0.0.0.0:2380
-      - --initial-cluster-token=etcd-cluster
-      - --initial-cluster-state=new
-
   pheromone-nats:
     image: nats:latest
     container_name: pheromone-nats
@@ -61,9 +22,9 @@ services:
     networks:
       - pheromone-network
 
-  # PostgreSQL dataplane (ADR-016) — activated with: --profile postgres
-  # Credentials MUST be supplied via environment variables or a .env file.
-  # Copy .env.example to .env and set POSTGRES_PASSWORD before starting.
+  # PostgreSQL holds the server's state (FEAT-2, ADR-016). The server creates
+  # and migrates its schema at startup. Credentials come from .env, which
+  # `make compose-up` creates with a random password if it does not exist.
   postgres:
     image: postgres:16
     container_name: pheromone-postgres
@@ -72,38 +33,44 @@ services:
       - POSTGRES_USER=${POSTGRES_USER:-pheromone}
       # postgres:16 enforces a non-empty POSTGRES_PASSWORD at startup — the
       # container will refuse to initialise if this variable is unset or empty.
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set (see .env.example)}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set (run make compose-env)}
     ports:
       # Bind to loopback only — not exposed to the wider network
       - "127.0.0.1:5432:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
-      - ./deploy/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     networks:
       - pheromone-network
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pheromone}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pheromone} -d ${POSTGRES_DB:-pheromone}"]
       interval: 5s
       timeout: 5s
       retries: 5
-    profiles:
-      - postgres
 
   pheromone-server:
     build:
       context: .
       dockerfile: Dockerfile
     container_name: pheromone-server
+    # Demo data so the UI has something to show; loaded only into an empty
+    # database, so it does not come back after you delete it.
+    command: ["--seed-demo"]
     environment:
       - PHEROMONE_SERVER_CONFIG_PATH=/etc/pheromone/server
+      # Local only: the database is on the compose network, so no TLS. Use
+      # sslmode=verify-full for anything else. The password must be URL-safe
+      # (make compose-env generates a hex one).
+      - PHEROMONE_DATABASE_URL=postgres://${POSTGRES_USER:-pheromone}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set (run make compose-env)}@postgres:5432/${POSTGRES_DB:-pheromone}?sslmode=disable
     ports:
       - "8081:8081"
       - "4426:4426" # gRPC control plane: agents register here (insecure mode locally)
     networks:
       - pheromone-network
     depends_on:
-      - etcd
-      - pheromone-nats
+      postgres:
+        condition: service_healthy
+      pheromone-nats:
+        condition: service_started
 
   # Agent 1 — mirrors vagrant agent-ubuntu topology (ADR-012)
   # Runs the agent: it registers with the server over gRPC and heartbeats, so it
@@ -201,7 +168,6 @@ services:
       - prometheus
 
 volumes:
-  etcd-data:
   grafana-data:
   postgres-data:
 

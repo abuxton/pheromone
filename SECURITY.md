@@ -63,7 +63,8 @@ revoked or mismatched tokens, already-enrolled names and names that are online
 are refused, logged and audited. When enrolment is on, the server holds the CA
 private key: protect it like any CA key (the server refuses a key readable by
 group or others), and keep enrolment off where certificates come from your own
-PKI. Tokens and enrolment records are in memory until persistence lands.
+PKI. With a database configured, tokens (as hashes) and enrolment records are
+kept in PostgreSQL and survive a restart; without one they are in memory.
 
 **Planned**: certificate renewal, cloud instance identity for enrolment,
 gRPC authorisation policy checks, and TLS for the stream port 4427.
@@ -77,15 +78,22 @@ as the `X-Pheromone-Signature` HTTP header (format: `sha256=<hex>`).
 Constant-time comparison (`hmac.Equal`) is used when verifying signatures to
 prevent timing attacks. See `internal/notification/hmac.go`.
 
-#### etcd
+#### PostgreSQL
 
-The embedded etcd datastore accepts connections on port `2379`. In production
-deployments:
+With `server.database.url` (or `PHEROMONE_DATABASE_URL`) set, the server keeps
+its state in PostgreSQL ([ADR-016]): agents, groups, users and their bcrypt
+password hashes, API key hashes, the audit log, and enrolment tokens (SHA-256
+hashes of the secrets) and records. Plaintext API keys and token secrets are
+never stored. In production:
 
-- Restrict access to `127.0.0.1` or a private network interface.
-- Enable etcd peer and client TLS via the standard etcd configuration.
-- Use etcd RBAC to restrict pheromone's service account to the minimum required
-  key prefix.
+- Pass the URL through `PHEROMONE_DATABASE_URL` or a secrets manager rather than
+  a configuration file, and use `sslmode=verify-full`.
+- Give the server's database role ownership of its own database or schema only;
+  it creates and migrates its tables at startup.
+- Restrict network access to the database; compose binds it to `127.0.0.1`
+  and generates a random password in a git-ignored `.env`.
+- Back the database up: it is now the record of agent identity and the audit
+  log.
 
 ---
 
@@ -260,5 +268,6 @@ go mod verify
 - [ADR-007: Agentic AI Agent Model](docs/adr/adr-007-agentic-ai-agent-model.md)
 - [ADR-021: Port Assignment](docs/adr/adr-021-port-assignment.md)
 - [ADR-014: Security Architecture](docs/adr/adr-014-security-approach.md)
+- [ADR-016: Stateless Server and PostgreSQL Dataplane](docs/adr/adr-016-stateless-server-dataplane.md)
 - [OWASP Top 10](https://owasp.org/www-project-top-ten/)
 - [Go Security Best Practices](https://go.dev/doc/security)

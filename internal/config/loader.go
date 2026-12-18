@@ -171,6 +171,15 @@ func mergeServerConfig(dst, src *ServerConfig) {
 	if src.Server.Enrollment != (EnrollmentSettings{}) {
 		dst.Server.Enrollment = src.Server.Enrollment
 	}
+	if src.Server.Database.URL != "" {
+		dst.Server.Database.URL = src.Server.Database.URL
+	}
+	if src.Server.Database.MaxConns != 0 {
+		dst.Server.Database.MaxConns = src.Server.Database.MaxConns
+	}
+	if src.Server.SeedDemo {
+		dst.Server.SeedDemo = true
+	}
 	if src.Server.HeartbeatTimeout != 0 {
 		dst.Server.HeartbeatTimeout = src.Server.HeartbeatTimeout
 	}

@@ -50,8 +50,8 @@ go test ./... -run '^$'
 # Lint (golangci-lint)
 make lint
 
-# Offline validation suite
-make validate-offline
+# Tests including the PostgreSQL integration tests (starts the compose database)
+make test-postgres
 
 # Rust components (when applicable)
 cargo test --all -- --nocapture

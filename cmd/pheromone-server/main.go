@@ -282,6 +282,7 @@ func runServe(args []string, globalConfigPath string) int {
 	uiTLSKey := fs.String("ui-tls-key", "", "path to server TLS private key (PEM)")
 	uiTLSCABundle := fs.String("ui-tls-ca-bundle", "", "path to CA certificate bundle (PEM) for client cert verification")
 	uiTLSOSCertStore := fs.Bool("ui-tls-os-cert-store", false, "use the platform (OS) certificate store for client cert verification")
+	seedDemo := fs.Bool("seed-demo", false, "load demo data at startup (with a database, only when it is empty); also server.seed_demo")
 
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -360,10 +361,17 @@ func runServe(args []string, globalConfigPath string) int {
 	// Pass nil so api.New builds a JSON logger wired to the server's runtime
 	// slog.LevelVar — enabling POST /api/v1/admin/log-level to take effect.
 	srv := api.New(uiCfg, nil)
-	srv.Seed()
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+
+	// Server state (FEAT-2): PostgreSQL when configured, else in memory.
+	enrollStore, closeDB, err := initState(ctx, cfg, srv, *seedDemo || cfg.Server.SeedDemo, bootstrapLog)
+	if err != nil {
+		bootstrapLog.Error("could not load server state", "error", err)
+		return 1
+	}
+	defer closeDB()
 
 	scheme := "http"
 	if uiCfg.TLS.Enabled {
@@ -376,7 +384,7 @@ func runServe(args []string, globalConfigPath string) int {
 	bootstrapLog.Info("starting pheromone management UI", "addr", addr, "scheme", scheme)
 
 	// gRPC control plane (ADR-003, ADR-021): agents register and heartbeat here.
-	enrollment, err := newEnrollment(cfg, srv, bootstrapLog)
+	enrollment, err := newEnrollment(ctx, cfg, srv, enrollStore, bootstrapLog)
 	if err != nil {
 		bootstrapLog.Error("could not set up agent enrolment", "error", err)
 		return 1

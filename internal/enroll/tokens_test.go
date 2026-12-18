@@ -42,7 +42,10 @@ func TestTokensListAndStates(t *testing.T) {
 	if got := tokens.List(now.Add(2 * time.Hour))[0].State; got != "expired" {
 		t.Errorf("state after expiry = %s, want expired", got)
 	}
-	if !tokens.Revoke(info.ID) || tokens.Revoke("nope") {
+	if ok, _ := tokens.Revoke(info.ID); !ok {
+		t.Fatal("revoke of an existing token reported false")
+	}
+	if ok, _ := tokens.Revoke("nope"); ok {
 		t.Error("Revoke reported the wrong result")
 	}
 	if got := tokens.List(now)[0].State; got != "revoked" {

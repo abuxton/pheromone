@@ -54,8 +54,17 @@ func (s *Server) RegisterAgent(reg AgentRegistration, now time.Time) (existing b
 		name = reg.ID
 	}
 
-	s.mu.Lock()
-	a, existing := s.agents[reg.ID]
+	s.wmu.Lock()
+	defer s.wmu.Unlock()
+
+	s.mu.RLock()
+	cur, existing := s.agents[reg.ID]
+	var a Agent
+	if existing {
+		a = *cur
+	}
+	s.mu.RUnlock()
+
 	takeover := false
 	if existing && a.heartbeats && a.owner != reg.Owner {
 		if a.Status == AgentStatusOnline {
@@ -67,7 +76,12 @@ func (s *Server) RegisterAgent(reg AgentRegistration, now time.Time) (existing b
 			}
 			conflicts = append(conflicts, AgentConflict{At: now, Owner: reg.Owner, RemoteAddr: reg.RemoteAddr})
 			a.Conflicts = conflicts
-			s.mu.Unlock()
+			// The refusal stands even if recording the conflict fails.
+			if s.saveAgentLocked(&a) == nil {
+				s.mu.Lock()
+				s.agents[reg.ID] = &a
+				s.mu.Unlock()
+			}
 
 			s.log.Warn("agent ID clash: registration refused",
 				"agent_id", reg.ID, "claimed_by", reg.Owner, "remote_addr", reg.RemoteAddr)
@@ -79,8 +93,7 @@ func (s *Server) RegisterAgent(reg AgentRegistration, now time.Time) (existing b
 		takeover = true
 	}
 	if !existing {
-		a = &Agent{ID: reg.ID, RegisteredAt: now}
-		s.agents[reg.ID] = a
+		a = Agent{ID: reg.ID, RegisteredAt: now}
 	}
 	a.Name = name
 	a.Type = reg.Type
@@ -95,6 +108,11 @@ func (s *Server) RegisterAgent(reg AgentRegistration, now time.Time) (existing b
 	a.LastSeen = now
 	a.owner = reg.Owner
 	a.heartbeats = true
+	if err := s.saveAgentLocked(&a); err != nil {
+		return existing, err
+	}
+	s.mu.Lock()
+	s.agents[reg.ID] = &a
 	s.syncMetrics()
 	s.mu.Unlock()
 
@@ -107,20 +125,48 @@ func (s *Server) RegisterAgent(reg AgentRegistration, now time.Time) (existing b
 	return existing, nil
 }
 
+// saveAgentLocked writes a to the Store and notes when its last_seen was
+// saved. s.wmu must be held.
+func (s *Server) saveAgentLocked(a *Agent) error {
+	if err := s.persist(func(ctx context.Context, st Store) error { return st.SaveAgent(ctx, storedAgent(a)) }); err != nil {
+		return err
+	}
+	s.lastSeenSaved[a.ID] = a.LastSeen
+	return nil
+}
+
 // RecordHeartbeat records a heartbeat from a gRPC-registered agent and marks
 // it online. It returns false when the server does not know the agent, or the
-// agent is registered to a different owner (an empty owner skips that check);
-// either tells the agent to register again. It is safe to call concurrently.
+// agent is registered to a different owner (an empty owner skips the owner
+// check); either tells the agent to register again. It is safe to call
+// concurrently.
+//
+// With a Store, a status change is saved straight away and last_seen at most
+// every lastSeenPersistInterval. A failed save is logged and the heartbeat
+// still counts: last_seen is soft state that the stale sweep tolerates.
 func (s *Server) RecordHeartbeat(id, owner string, now time.Time) bool {
-	s.mu.Lock()
-	a, ok := s.agents[id]
+	now = now.UTC()
+	s.wmu.Lock()
+	defer s.wmu.Unlock()
+
+	s.mu.RLock()
+	cur, ok := s.agents[id]
+	var a Agent
+	if ok {
+		a = *cur
+	}
+	s.mu.RUnlock()
 	if !ok || !a.heartbeats || (owner != "" && a.owner != owner) {
-		s.mu.Unlock()
 		return false
 	}
-	a.LastSeen = now.UTC()
+	a.LastSeen = now
 	recovered := a.Status != AgentStatusOnline
 	a.Status = AgentStatusOnline
+	if recovered || now.Sub(s.lastSeenSaved[id]) >= lastSeenPersistInterval {
+		_ = s.saveAgentLocked(&a)
+	}
+	s.mu.Lock()
+	s.agents[id] = &a
 	if recovered {
 		s.syncMetrics()
 	}
@@ -134,26 +180,43 @@ func (s *Server) RecordHeartbeat(id, owner string, now time.Time) bool {
 
 // MarkStaleAgents marks every gRPC-registered agent whose last heartbeat is
 // older than timeout as stale, and returns the IDs it changed. Seeded demo
-// agents never heartbeat and are left as they are.
+// agents never heartbeat and are left as they are. With a Store, each change
+// is saved; a failed save is logged, and the agent is still stale in memory.
 func (s *Server) MarkStaleAgents(now time.Time, timeout time.Duration) []string {
 	cutoff := now.UTC().Add(-timeout)
 
-	s.mu.Lock()
-	var changed []string
-	for id, a := range s.agents {
+	s.wmu.Lock()
+	s.mu.RLock()
+	var stale []Agent
+	for _, a := range s.agents {
 		if a.heartbeats && a.Status == AgentStatusOnline && a.LastSeen.Before(cutoff) {
-			a.Status = AgentStatusStale
-			changed = append(changed, id)
+			c := *a
+			c.Status = AgentStatusStale
+			stale = append(stale, c)
 		}
 	}
-	if len(changed) > 0 {
-		s.syncMetrics()
+	s.mu.RUnlock()
+	changed := make([]string, 0, len(stale))
+	for i := range stale {
+		_ = s.saveAgentLocked(&stale[i])
+		changed = append(changed, stale[i].ID)
 	}
-	s.mu.Unlock()
+	if len(stale) > 0 {
+		s.mu.Lock()
+		for i := range stale {
+			s.agents[stale[i].ID] = &stale[i]
+		}
+		s.syncMetrics()
+		s.mu.Unlock()
+	}
+	s.wmu.Unlock()
 
 	for _, id := range changed {
 		s.log.Warn("agent stale: no heartbeat within timeout", "agent_id", id, "heartbeat_timeout", timeout.String())
 		s.broadcast(Event{Type: "agent.status_changed", Payload: map[string]string{"id": id, "status": AgentStatusStale}})
+	}
+	if len(changed) == 0 {
+		return nil
 	}
 	return changed
 }

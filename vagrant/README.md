@@ -19,7 +19,7 @@ See [ADR-012](../docs/adr/adr-012-vagrant-testing-environment.md) for the full d
 
 | VM | Box | IP | Role |
 |---|---|---|---|
-| `server` | `bento/ubuntu-24.04` | `192.168.56.10` | etcd + pheromone-server + Management UI |
+| `server` | `bento/ubuntu-24.04` | `192.168.56.10` | PostgreSQL + pheromone-server + Management UI |
 | `agent-ubuntu` | `bento/ubuntu-24.04` | `192.168.56.11` | Pheromone agent (Ubuntu 24.04 LTS) |
 | `agent-debian` | `bento/debian-12` | `192.168.56.12` | Pheromone agent (Debian 12 Bookworm) |
 
@@ -30,7 +30,6 @@ The Vagrantfile forwards these ports from the server VM to your host machine:
 | Service | Guest Port | Host Port | URL |
 |---|---|---|---|
 | Management UI | 8081 | 8081 | http://localhost:8081 |
-| etcd | 2379 | 2379 | http://localhost:2379/health |
 
 ## Quick Start
 
@@ -122,8 +121,8 @@ curl -sf -H "Authorization: Bearer ${TOKEN}" \
 ```bash
 vagrant ssh server
 
-# Verify etcd and UI are both healthy
-ph-etcd-health
+# Verify PostgreSQL and the UI are both healthy
+ph-db-health
 ph-ui-health
 ```
 
@@ -160,19 +159,15 @@ vagrant ssh server
 ls ~/pheromone   # same as repository root on host
 ```
 
-## Running Tests Against Live etcd
+## Running the PostgreSQL Integration Tests
 
-With the server VM running, connect from an agent VM to run the full integration suite:
+The server VM runs PostgreSQL (docker compose, bound to the VM's loopback) and the
+server keeps its state there, so it survives `ph-ui-restart`. To run the integration
+tests against that database:
 
 ```bash
-vagrant ssh agent-ubuntu
-
-# Inside agent-ubuntu VM:
-export ETCD_ENDPOINT="http://192.168.56.10:2379"
-cd ~/pheromone
-go test -v ./benchmark -run TestEtcd
-go test -v ./benchmark -run TestHybrid
-go test -v ./benchmark -run TestServerRecoveryTime
+vagrant ssh server
+ph-test-postgres
 ```
 
 ## Running API Tests Against the Live UI
@@ -210,12 +205,12 @@ go build -o /usr/local/bin/pheromone-server ./cmd/pheromone-server/
 ph-ui-restart
 ```
 
-### etcd not healthy on server VM
+### PostgreSQL not ready on server VM
 
 ```bash
 vagrant ssh server
-docker compose logs etcd    # inspect etcd logs
-ph-etcd-down && ph-etcd-up  # restart etcd
+cd ~/pheromone && docker compose logs postgres   # inspect PostgreSQL logs
+ph-db-down && ph-db-up                           # restart PostgreSQL
 ```
 
 ### Agent cannot reach server
@@ -226,7 +221,7 @@ Ensure the server VM is running and the private network interface is up:
 vagrant status              # check VM states
 vagrant ssh agent-ubuntu
 ping 192.168.56.10          # test network connectivity
-ph-server-health            # test etcd endpoint
+ph-server-health            # test the server endpoint
 ph-ui-health                # test management UI endpoint
 ```
 

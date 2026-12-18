@@ -44,4 +44,4 @@ go mod download
 
 echo "==> Dev container setup complete."
 echo "    Run 'make help' to see available targets."
-echo "    Run 'make etcd-up' to start etcd for integration tests."
+echo "    Run 'make test-postgres' for the PostgreSQL integration tests."

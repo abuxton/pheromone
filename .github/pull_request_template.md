@@ -31,7 +31,7 @@ ADR: <!-- e.g. ADR-008 -->
 - [ ] Unit tests added/updated
 - [ ] Tests pass locally (`make test`)
 - [ ] Linting passes (`make lint`)
-- [ ] Integration tests pass (if applicable, `make validate`)
+- [ ] Integration tests pass (if applicable, `make test-postgres`)
 
 ## Checklist
 

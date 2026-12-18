@@ -77,8 +77,14 @@ func (s *Server) routeEnrollment(w http.ResponseWriter, r *http.Request) {
 		s.createEnrollmentToken(w, r)
 	case strings.HasPrefix(path, "tokens/") && r.Method == http.MethodDelete:
 		id := strings.TrimPrefix(path, "tokens/")
-		if !s.enrollment.Tokens().Revoke(id) {
+		found, err := s.enrollment.Tokens().Revoke(id)
+		if !found {
 			writeError(w, http.StatusNotFound, "token not found")
+			return
+		}
+		if err != nil {
+			s.log.Error("could not save token revocation", "error", err)
+			writeStoreError(w)
 			return
 		}
 		caller := userFromContext(r.Context())
@@ -114,7 +120,8 @@ func (s *Server) createEnrollmentToken(w http.ResponseWriter, r *http.Request) {
 	caller := userFromContext(r.Context())
 	info, credential, err := s.enrollment.Tokens().Create(req.AgentName, ttl, caller.Sub, time.Now())
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "could not create token")
+		s.log.Error("could not create join token", "error", err)
+		writeStoreError(w)
 		return
 	}
 	s.addAuditEntry(caller.Sub, caller.Role, "enroll.token.create", req.AgentName, r.RemoteAddr, "ok", "token "+info.ID)

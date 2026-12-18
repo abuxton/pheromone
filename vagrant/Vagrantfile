@@ -21,7 +21,7 @@
 # UI Access (after 'vagrant up server'):
 #   Management UI:  http://localhost:8081   (admin / admin)
 #   API health:     http://localhost:8081/api/v1/health
-#   etcd health:    http://localhost:2379/health
+#   PostgreSQL:     inside the server VM only (ph-db-health, ph-db-psql)
 
 GO_VERSION = "1.24.1"
 PROJECT_NAME = "pheromone"
@@ -47,12 +47,6 @@ Vagrant.configure("2") do |config|
     # Forward the management UI port so the host browser can reach it
     server.vm.network "forwarded_port",
       guest: UI_PORT, host: UI_PORT,
-      host_ip: "127.0.0.1",
-      auto_correct: true
-
-    # Forward etcd for host-side integration tests
-    server.vm.network "forwarded_port",
-      guest: 2379, host: 2379,
       host_ip: "127.0.0.1",
       auto_correct: true
 
@@ -83,14 +77,14 @@ Vagrant.configure("2") do |config|
         SSH:          vagrant ssh server
         Management UI: http://localhost:#{UI_PORT}   (admin / admin)
         API health:   http://localhost:#{UI_PORT}/api/v1/health
-        etcd health:  http://#{SERVER_IP}:2379/health
         IP:           #{SERVER_IP}
 
       Helper commands (inside VM):
         ph-ui-status   — show management UI service status
         ph-ui-logs     — tail management UI logs
         ph-ui-health   — check UI health endpoint
-        ph-etcd-health — check etcd health
+        ph-db-health   — check PostgreSQL
+        ph-db-psql     — open psql on the server's database
     MSG
   end
 

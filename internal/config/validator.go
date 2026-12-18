@@ -41,6 +41,7 @@ func ValidateServerConfig(cfg *ServerConfig) error {
 		errs = append(errs, "server.tls_client_ca_file (mutual TLS) requires server.tls_cert_file and server.tls_key_file")
 	}
 	errs = append(errs, validateEnrollment(cfg.Server)...)
+	errs = append(errs, validateDatabase(cfg.Server.Database)...)
 
 	twinIDs := make(map[string]int)
 	for i, twin := range cfg.Twins {
@@ -285,4 +286,13 @@ func validateEnrollment(srv ServerSettings) []string {
 		errs = append(errs, "server.enrollment.cert_ttl and token_ttl must not be negative")
 	}
 	return errs
+}
+
+// validateDatabase checks server.database (FEAT-2). The URL itself is checked
+// when the server connects, since PHEROMONE_DATABASE_URL may replace it.
+func validateDatabase(db DatabaseSettings) []string {
+	if db.MaxConns < 0 {
+		return []string{"server.database.max_conns must not be negative"}
+	}
+	return nil
 }

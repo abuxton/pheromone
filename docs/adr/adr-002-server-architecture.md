@@ -1,7 +1,8 @@
 # ADR 002: Server Architecture - In-Memory with etcd Persistence vs. Pure etcd-Backed
 
 ## Status
-Accepted. Layer 2 (durable state) amended 2026-12-18 by [ADR-016](adr-016-stateless-server-dataplane.md): durable twin and server state moves from etcd to PostgreSQL; the in-memory Layer 1 cache stays.
+Accepted; superseded for persistence by [ADR-016](adr-016-stateless-server-dataplane.md) (2026-12-18, FEAT-2). The in-memory Layer 1 cache stands. Durable state (Layer 2) is PostgreSQL, not etcd, and etcd is no longer used: FEAT-2 removed it from compose and deleted the etcd and hybrid stores (`internal/store`) with their benchmarks. The etcd results below are kept as history.
+_Previously: Accepted, Layer 2 amended by ADR-016 (2026-12-18)._
 
 ## Context
 

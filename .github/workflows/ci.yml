@@ -32,6 +32,27 @@ jobs:
     permissions:
       contents: read
 
+    # PostgreSQL for the server-state integration tests (FEAT-2). Without
+    # PHEROMONE_TEST_DATABASE_URL they would skip, so a guard test fails the
+    # job if it is missing here.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: pheromone
+          POSTGRES_PASSWORD: pheromone-ci # throwaway CI-only database
+          POSTGRES_DB: pheromone_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U pheromone -d pheromone_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      PHEROMONE_TEST_DATABASE_URL: postgres://pheromone:pheromone-ci@localhost:5432/pheromone_test?sslmode=disable
+
     steps:
       - name: Checkout code
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -44,6 +65,7 @@ jobs:
 
       - name: Run tests with race detector and coverage
         run: |
+          set -o pipefail
           go test -race -coverprofile=coverage.out -covermode=atomic \
             $(go list ./... | grep -v '^github.com/abuxton/pheromone/benchmark$') \
             -v 2>&1 | tee test-output.txt
