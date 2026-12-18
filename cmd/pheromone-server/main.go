@@ -14,16 +14,19 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"strconv"
 	"syscall"
+	"time"
 
 	"flag"
 
 	"github.com/abuxton/pheromone/internal/api"
 	"github.com/abuxton/pheromone/internal/config"
+	"github.com/abuxton/pheromone/internal/grpcserver"
 )
 
 const usageText = `pheromone-server — Pheromone server process
@@ -34,7 +37,8 @@ Usage:
 Commands:
   config validate   Validate all configuration files in the config directory
   config generate   Generate a default configuration file
-  serve             Start the management UI and REST API HTTP server
+  serve             Start the management UI and REST API HTTP server, and the
+                    gRPC control plane agents register with (server.port, default 4426)
   ui hash-password  Generate a password hash suitable for ui.users[*].password_hash
 
 Global Flags:
@@ -359,12 +363,88 @@ func runServe(args []string, globalConfigPath string) int {
 	}
 	bootstrapLog.Info("starting pheromone management UI", "addr", addr, "scheme", scheme)
 
-	if err := srv.ListenAndServe(ctx); err != nil {
-		bootstrapLog.Error("server error", "error", err)
+	// gRPC control plane (ADR-003, ADR-021): agents register and heartbeat here.
+	grpcSrv, grpcAddr, err := newGRPCServer(cfg, srv, bootstrapLog)
+	if err != nil {
+		bootstrapLog.Error("could not start gRPC server", "error", err)
 		return 1
 	}
+	grpcErr := make(chan error, 1)
+	go func() { grpcErr <- grpcSrv.ListenAndServe(ctx, grpcAddr) }()
+	go srv.RunStaleSweep(ctx, heartbeatTimeout(cfg))
+
+	httpErr := make(chan error, 1)
+	go func() { httpErr <- srv.ListenAndServe(ctx) }()
+
+	code := waitForServers(ctx, stop, grpcErr, httpErr, bootstrapLog)
 	bootstrapLog.Info("server stopped")
-	return 0
+	return code
+}
+
+// waitForServers runs until a signal arrives or either server fails, then
+// stops both and returns the exit code.
+func waitForServers(ctx context.Context, stop context.CancelFunc, grpcErr, httpErr <-chan error, log *slog.Logger) int {
+	code := 0
+	select {
+	case err := <-grpcErr:
+		if ctx.Err() == nil {
+			log.Error("gRPC server error", "error", err)
+			code = 1
+		}
+		stop()
+		<-httpErr
+	case err := <-httpErr:
+		if ctx.Err() == nil {
+			log.Error("server error", "error", err)
+			code = 1
+		}
+		stop()
+		<-grpcErr
+	}
+	return code
+}
+
+// newGRPCServer builds the gRPC control-plane server from the server settings.
+// Without server.tls_cert_file and server.tls_key_file it runs in plaintext
+// (insecure mode, for local and testing) and logs a security warning.
+func newGRPCServer(cfg *config.ServerConfig, store grpcserver.AgentStore, log *slog.Logger) (*grpcserver.Server, string, error) {
+	port := cfg.Server.Port
+	if port == 0 {
+		port = 4426 // gRPC control plane (ADR-021)
+	}
+	host := cfg.Server.Address
+	if host == "" {
+		host = "0.0.0.0"
+	}
+	addr := net.JoinHostPort(host, strconv.Itoa(port))
+
+	serverID, _ := os.Hostname()
+	if serverID == "" {
+		serverID = "pheromone-server"
+	}
+	gs, err := grpcserver.New(grpcserver.Options{
+		Store:       store,
+		ServerID:    serverID,
+		TLSCertFile: cfg.Server.TLSCertFile,
+		TLSKeyFile:  cfg.Server.TLSKeyFile,
+		Log:         log,
+	})
+	if err != nil {
+		return nil, "", fmt.Errorf("gRPC server: %w", err)
+	}
+	if !gs.TLS() {
+		log.Warn("SECURITY WARNING: gRPC control plane is running without TLS (insecure mode). " +
+			"Set server.tls_cert_file and server.tls_key_file before deploying outside local testing.")
+	}
+	log.Info("starting pheromone gRPC control plane", "addr", addr, "tls", gs.TLS())
+	return gs, addr, nil
+}
+
+func heartbeatTimeout(cfg *config.ServerConfig) time.Duration {
+	if cfg.Server.HeartbeatTimeout > 0 {
+		return cfg.Server.HeartbeatTimeout
+	}
+	return 30 * time.Second
 }
 
 // runUI handles the 'ui' subcommand (currently: hash-password).

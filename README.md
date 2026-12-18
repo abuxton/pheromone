@@ -38,12 +38,12 @@ The project is in early development. Twenty-plus ADRs are written (see [`docs/ad
 | Users, roles, API keys, audit log | ✅ Running (in-memory) | `internal/api/auth.go` (ADR-015, #129) |
 | `pheromone-ctl` REST client | ✅ Available | `cmd/pheromone-ctl` (Homebrew + release workflow) |
 | Skill framework, builtin + ADR-020 skills, reasoning traces | 🧩 Library only | `internal/skill` — agent loop not started ([#135](https://github.com/abuxton/pheromone/issues/135)) |
-| gRPC agent ⇄ server contracts | 🧩 Generated, not served | `internal/proto` ([#133](https://github.com/abuxton/pheromone/issues/133)) |
+| gRPC agent registration and heartbeat (AgentRegistry, port 4426) | ✅ Running in `pheromone-server` and `pheromone-agent run` | `internal/grpcserver`, `internal/agentclient` — plaintext locally, server TLS optional; mutual TLS and the other three services to follow ([#133](https://github.com/abuxton/pheromone/issues/133)) |
 | Hybrid in-memory + etcd persistence | 🧩 Validated in benchmarks only | `internal/store` — server state is in-memory demo data ([#134](https://github.com/abuxton/pheromone/issues/134)) |
 | AI reasoning engine (Ollama / llamafile / remote) | ⏳ Rule-based fallback only | ADR-008 ([#136](https://github.com/abuxton/pheromone/issues/136)) |
 | Post-action hooks, NATS log streaming | 🧩 Library only | `internal/hooks`, `internal/logging` ([#137](https://github.com/abuxton/pheromone/issues/137)) |
 
-Today `pheromone-agent` loads and generates configuration only, so the Docker Compose agents do not yet register with the server.
+Today `pheromone-agent run` registers with the server over gRPC and heartbeats, so a running agent appears in `pheromone-ctl agents list` and turns stale when it stops. It does not yet run the reasoning loop.
 
 ## Recent Developments
 
@@ -84,9 +84,9 @@ etcd, NATS, the Pheromone server, agents, Prometheus, and Grafana — with a sin
 |---|---|---|
 | `pheromone-etcd` | 2379, 2380 | etcd key-value store |
 | `pheromone-nats` | 4222 | NATS message bus |
-| `pheromone-server` | 8081 | Pheromone management server (HTTP API + UI; gRPC ports 4426/4427 planned — [#133](https://github.com/abuxton/pheromone/issues/133)) |
-| `pheromone-agent-1` | — | Pheromone agent (mirrors ubuntu topology) |
-| `pheromone-agent-2` | — | Pheromone agent (mirrors debian topology) |
+| `pheromone-server` | 8081, 4426 | Pheromone management server (HTTP API + UI on 8081; gRPC control plane on 4426; telemetry port 4427 planned — [#133](https://github.com/abuxton/pheromone/issues/133)) |
+| `pheromone-agent-1` | — | Pheromone agent `agent-01`, registered with the server over gRPC (mirrors ubuntu topology) |
+| `pheromone-agent-2` | — | One-shot config generation (mirrors debian topology) |
 | `pheromone-prometheus` | 9090 | Prometheus metrics scraper |
 | `pheromone-grafana` | 3000 | Grafana observability dashboard |
 
@@ -113,6 +113,10 @@ open http://localhost:8081
 
 # 6. Open Grafana dashboards  (default login admin/admin)
 open http://localhost:3000
+
+# 7. See the connected agent (agent-01 shows online; stale ~30s after it stops)
+TOKEN=$(docker compose run --rm pheromone-ctl login --username admin --password admin | sed -n 's/.*PHEROMONE_CTL_TOKEN=//p')
+docker compose run --rm -e PHEROMONE_CTL_TOKEN="$TOKEN" pheromone-ctl agents list
 ```
 
 ### Common Docker Compose commands

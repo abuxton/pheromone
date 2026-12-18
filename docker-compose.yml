@@ -1,5 +1,5 @@
 # Port assignments (ADR-021, formerly ADR-011):
-#   4426 - gRPC Control Plane (AgentRegistry + TwinControl)
+#   4426 - gRPC Control Plane (AgentRegistry; TwinControl later)
 #   4427 - gRPC Telemetry Plane (TelemetryStream)
 #   443  - HTTPS REST API (Phase 2)
 #   80   - HTTP REST API (redirect to 443 in production)
@@ -98,6 +98,7 @@ services:
       - PHEROMONE_SERVER_CONFIG_PATH=/etc/pheromone/server
     ports:
       - "8081:8081"
+      - "4426:4426" # gRPC control plane: agents register here (insecure mode locally)
     networks:
       - pheromone-network
     depends_on:
@@ -105,30 +106,28 @@ services:
       - pheromone-nats
 
   # Agent 1 — mirrors vagrant agent-ubuntu topology (ADR-012)
-  # NOTE: pheromone-agent daemon mode is not yet implemented; the container
-  # runs `config generate` to provision its configuration and exits (restart: no).
-  # Update the command to the agent run subcommand once daemon support is added.
-  # A tmpfs mount provides a writable /etc/pheromone/agent for the distroless
-  # nonroot user (UID 65532) — config is intentionally ephemeral for this one-shot.
+  # Runs the agent: it registers with the server over gRPC and heartbeats, so it
+  # shows in `pheromone-ctl agents list` (online, or stale once stopped).
+  # Without a config file the agent ID and name default to the hostname.
+  # Plaintext gRPC (insecure mode) for local use; see docs/configuration.md for TLS.
   pheromone-agent-1:
     build:
       context: .
       dockerfile: Dockerfile.agent
     container_name: pheromone-agent-1
+    hostname: agent-01
     environment:
       - PHEROMONE_AGENT_CONFIG_PATH=/etc/pheromone/agent
-    command: ["config", "generate", "--config-path", "/etc/pheromone/agent", "--format", "yaml"]
-    volumes:
-      - type: tmpfs
-        target: /etc/pheromone/agent
+    command: ["run", "--server-addr", "pheromone-server:4426"]
     networks:
       - pheromone-network
     depends_on:
       - pheromone-server
-    restart: "no"
+    restart: unless-stopped
 
   # Agent 2 — mirrors vagrant agent-debian topology (ADR-012)
-  # NOTE: see pheromone-agent-1 comment above — same one-shot config pattern.
+  # Still a one-shot: it runs `config generate` and exits (restart: no). The
+  # first local outcome is one connected agent; agent-1 is that agent.
   # A tmpfs mount provides a writable /etc/pheromone/agent for the distroless
   # nonroot user (UID 65532).
   pheromone-agent-2:
@@ -151,6 +150,8 @@ services:
   # pheromone-ctl testing container — activated with: --profile testing
   # Run ad-hoc commands: docker compose run --rm pheromone-ctl <command>
   # Example: docker compose run --rm pheromone-ctl health
+  # See the connected agent: log in with `login --username admin --password admin`,
+  # then `docker compose run --rm -e PHEROMONE_CTL_TOKEN=<token> pheromone-ctl agents list`
   pheromone-ctl:
     build:
       context: .
