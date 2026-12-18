@@ -14,7 +14,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"sync"
 	"time"
 
 	"google.golang.org/grpc"
@@ -81,53 +80,24 @@ func Enroll(ctx context.Context, opts EnrollOptions) error {
 		return fmt.Errorf("agentclient: create CSR: %w", err)
 	}
 
-	// The server is verified below, against the CA whose hash is pinned in
-	// the join token, before the token is sent. The TLS handshake itself only
-	// records the server's certificate chain.
-	var (
-		mu       sync.Mutex
-		peerCert *x509.Certificate
-		chain    []*x509.Certificate
-	)
-	tlsCfg := &tls.Config{
-		MinVersion:         tls.VersionTLS12,
-		InsecureSkipVerify: true, // #nosec G402 -- verified against the pinned CA before any secret is sent
-		// VerifyConnection runs on every handshake, resumed ones included.
-		VerifyConnection: func(cs tls.ConnectionState) error {
-			certs := cs.PeerCertificates
-			if len(certs) == 0 {
-				return errors.New("server sent no certificate")
-			}
-			mu.Lock()
-			peerCert, chain = certs[0], certs[1:]
-			mu.Unlock()
-			return nil
-		},
+	// Step 1: fetch the server CA and check it against the pin in the token.
+	// Nothing secret is sent on this connection.
+	serverCA, caPEM, err := fetchServerCA(ctx, opts.ServerAddr, pin)
+	if err != nil {
+		return err
 	}
+
+	// Step 2: send the token over a connection verified against that CA with
+	// standard TLS checks (chain, server name, every handshake).
+	roots := x509.NewCertPool()
+	roots.AddCert(serverCA)
+	tlsCfg := &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots, ServerName: host}
 	conn, err := grpc.NewClient(opts.ServerAddr, grpc.WithTransportCredentials(credentials.NewTLS(tlsCfg)))
 	if err != nil {
 		return fmt.Errorf("agentclient: dial %s: %w", opts.ServerAddr, err)
 	}
 	defer func() { _ = conn.Close() }()
 	client := pbv1.NewEnrollmentClient(conn)
-
-	caResp, err := client.GetServerCA(ctx, &pbv1.GetServerCARequest{})
-	if err != nil {
-		return fmt.Errorf("agentclient: get server CA: %w", err)
-	}
-	serverCA, err := parsePEMCertificate(caResp.GetCaPem())
-	if err != nil {
-		return fmt.Errorf("agentclient: server CA: %w", err)
-	}
-	if got := enroll.CertPin(serverCA); got != pin {
-		return fmt.Errorf("agentclient: server CA does not match the join token (got sha256 %s); not sending the token", got)
-	}
-	mu.Lock()
-	leaf, intermediates := peerCert, chain
-	mu.Unlock()
-	if err := verifyServer(leaf, intermediates, serverCA, host); err != nil {
-		return err
-	}
 
 	resp, err := client.Enroll(ctx, &pbv1.EnrollRequest{
 		CsrDer:     csr,
@@ -144,28 +114,36 @@ func Enroll(ctx context.Context, opts EnrollOptions) error {
 	if !ok || !pub.Equal(&key.PublicKey) || cert.Subject.CommonName != opts.AgentName {
 		return errors.New("agentclient: the server returned a certificate for a different key or name")
 	}
-	return writeEnrolled(opts.Files, key, resp.GetCertificatePem(), caResp.GetCaPem())
+	return writeEnrolled(opts.Files, key, resp.GetCertificatePem(), caPEM)
 }
 
-// verifyServer checks that the server certificate chains to the pinned CA and
-// is valid for host.
-func verifyServer(leaf *x509.Certificate, intermediates []*x509.Certificate, ca *x509.Certificate, host string) error {
-	if leaf == nil {
-		return errors.New("agentclient: no server certificate seen")
+// fetchServerCA gets the server's CA over a connection that does not verify
+// the server, and accepts it only if its SHA-256 matches pin. The pin, not
+// the connection, is what makes the CA trustworthy: this is the bootstrap
+// step, so no CA is known yet to verify the connection with. Only public data
+// crosses it; the join token is sent later over a verified connection.
+func fetchServerCA(ctx context.Context, addr, pin string) (*x509.Certificate, string, error) {
+	bootstrap := &tls.Config{
+		MinVersion:         tls.VersionTLS12,
+		InsecureSkipVerify: true, // #nosec G402 -- CA fetch only; the result is checked against the pinned hash and nothing secret is sent // lgtm[go/disabled-certificate-check]
 	}
-	roots := x509.NewCertPool()
-	roots.AddCert(ca)
-	inter := x509.NewCertPool()
-	for _, c := range intermediates {
-		inter.AddCert(c)
+	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(credentials.NewTLS(bootstrap)))
+	if err != nil {
+		return nil, "", fmt.Errorf("agentclient: dial %s: %w", addr, err)
 	}
-	if _, err := leaf.Verify(x509.VerifyOptions{
-		Roots: roots, Intermediates: inter, DNSName: host,
-		KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-	}); err != nil {
-		return fmt.Errorf("agentclient: server certificate is not from the pinned CA or not valid for %s: %w", host, err)
+	defer func() { _ = conn.Close() }()
+	resp, err := pbv1.NewEnrollmentClient(conn).GetServerCA(ctx, &pbv1.GetServerCARequest{})
+	if err != nil {
+		return nil, "", fmt.Errorf("agentclient: get server CA: %w", err)
 	}
-	return nil
+	ca, err := parsePEMCertificate(resp.GetCaPem())
+	if err != nil {
+		return nil, "", fmt.Errorf("agentclient: server CA: %w", err)
+	}
+	if got := enroll.CertPin(ca); got != pin {
+		return nil, "", fmt.Errorf("agentclient: server CA does not match the join token (got sha256 %s); not sending the token", got)
+	}
+	return ca, resp.GetCaPem(), nil
 }
 
 func writeEnrolled(files TLSFiles, key *ecdsa.PrivateKey, certPEM, caPEM string) error {
