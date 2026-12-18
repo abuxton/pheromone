@@ -88,7 +88,7 @@ Re-reviewed under #130 (Until FEAT-1). The decision stands; the code is aligned 
 
 ## Implementation Notes
 
-- `docker-compose.yml`: expose `4426:4426` and `4427:4427` for the Pheromone server service
+- `docker-compose.yml`: expose `4426:4426` and `4427:4427` for the Pheromone server service (4426 done 2026-12-18 with the AgentRegistry wiring, #133 / Until FEAT-4; 4427 waits for TelemetryStream)
 - Go server: default `grpcControlAddr = ":4426"` and `grpcTelemetryAddr = ":4427"` constants
 - Proto package `pheromone.v1`: no proto change required; ports are transport-layer configuration
 - Monitoring: scrape gRPC metrics on port 4426 via Prometheus gRPC interceptor (Phase 2)

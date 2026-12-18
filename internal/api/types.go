@@ -20,6 +20,10 @@ type Agent struct {
 	LastSeen     time.Time         `json:"last_seen"`
 	RegisteredAt time.Time         `json:"registered_at"`
 	Metadata     map[string]string `json:"metadata,omitempty"`
+
+	// heartbeats is true for agents that registered over gRPC and are
+	// expected to heartbeat; only these can turn stale (see MarkStaleAgents).
+	heartbeats bool
 }
 
 // AgentIdentity is a credential or external identifier attached to an agent.

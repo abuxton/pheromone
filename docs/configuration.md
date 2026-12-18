@@ -189,13 +189,13 @@ Only the proxies you list are trusted. The client address is the rightmost `X-Fo
 
 ```yaml
 agent:
-  id: agent-01               # Unique agent identifier (auto-generated if empty)
+  id: agent-01               # Unique agent identifier (defaults to name, then hostname)
   name: my-agent             # Human-readable label
   server_addr: "localhost:4426"   # Pheromone server gRPC address (required)
   config_path: /etc/pheromone/agent  # Config directory (informational)
   log_level: info            # debug | info | warn | error (default: info)
-  tick_interval: 5s          # Reasoning loop cadence (default: 5s)
-  tls_ca_cert_file: ""       # CA cert for mTLS verification (optional)
+  tick_interval: 5s          # Heartbeat and reasoning loop cadence (default: 5s)
+  tls_ca_cert_file: ""       # CA cert to verify the server over TLS (empty: plaintext)
 
   distribution:
     mode: server             # server | remote | local (default: server)
@@ -214,13 +214,24 @@ skills:
 
 | Field             | Type     | Default                   | Description                                      |
 |-------------------|----------|---------------------------|--------------------------------------------------|
-| `id`              | string   | (auto-generated)          | Unique agent identifier                          |
+| `id`              | string   | `name`, then hostname     | Unique agent identifier sent at registration     |
 | `name`            | string   | `""`                      | Human-readable agent label                       |
-| `server_addr`     | string   | —                         | **Required.** gRPC address of the server         |
+| `server_addr`     | string   | `localhost:4426`          | gRPC address of the server (`run --server-addr` overrides) |
 | `config_path`     | string   | `/etc/pheromone/agent`    | Config directory (informational)                 |
 | `log_level`       | string   | `"info"`                  | `debug`, `info`, `warn`, or `error`              |
-| `tick_interval`   | duration | `5s`                      | Reasoning loop cadence                           |
-| `tls_ca_cert_file`| string   | `""`                      | CA certificate for server TLS verification       |
+| `tick_interval`   | duration | `5s`                      | Heartbeat interval (and reasoning loop cadence)  |
+| `tls_ca_cert_file`| string   | `""`                      | CA certificate for server TLS verification; empty means plaintext |
+
+### gRPC connection and TLS
+
+`pheromone-server serve` starts the gRPC control plane on `server.address:server.port` (default `0.0.0.0:4426`, ADR-021) alongside the HTTP UI. `pheromone-agent run` registers with it and heartbeats every `tick_interval`. The server marks an agent `stale` when no heartbeat arrives within `server.heartbeat_timeout`.
+
+| Mode | Server | Agent |
+|------|--------|-------|
+| Insecure (local, compose, testing) | `tls_cert_file` and `tls_key_file` unset: plaintext, with a `SECURITY WARNING` log at start-up | `tls_ca_cert_file` unset: plaintext, with a warning |
+| Server TLS | set both `tls_cert_file` and `tls_key_file` | set `tls_ca_cert_file` to the CA that signed the server certificate |
+
+A TLS server refuses plaintext agents. Mutual TLS (agent client certificates, ADR-010/ADR-014) is not implemented yet. Until it is, any client that can reach port 4426 can register, so keep the insecure mode to local networks.
 
 ### `agent.distribution` settings
 

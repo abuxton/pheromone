@@ -3,6 +3,7 @@
 // Usage:
 //
 //	pheromone-agent [--config-path <dir>]
+//	pheromone-agent run [--server-addr <host:port>]
 //	pheromone-agent config validate [--config-path <dir>]
 //	pheromone-agent config generate [--config-path <dir>] [--format json|yaml] [--component agent|skill|all]
 package main
@@ -24,12 +25,17 @@ Usage:
   pheromone-agent [global flags] <command> [command flags]
 
 Commands:
+  run               Register with the server over gRPC and heartbeat until stopped
   config validate   Validate all configuration files in the config directory
   config generate   Generate a default configuration file
 
 Global Flags:
   --config-path <dir>   Directory containing agent configuration files
                         (default: /etc/pheromone/agent, env: PHEROMONE_AGENT_CONFIG_PATH)
+
+Run Flags:
+  --server-addr <host:port>  Server gRPC address (overrides agent.server_addr;
+                             default: localhost:4426)
 
 Config Generate Flags:
   --format    <fmt>     Output format: json or yaml (default: yaml)
@@ -38,6 +44,9 @@ Config Generate Flags:
   --output    <path>    Output file path (default: <config-path>/<component>.<format>)
 
 Examples:
+  # Connect to a local server and stay registered until Ctrl-C
+  pheromone-agent run --server-addr localhost:4426
+
   # Validate the current agent configuration
   pheromone-agent config validate
 
@@ -78,6 +87,8 @@ func run(args []string) int {
 	switch remaining[0] {
 	case "config":
 		return runConfig(remaining[1:], *configPath)
+	case "run":
+		return runAgent(remaining[1:], *configPath)
 	default:
 		fmt.Fprintf(os.Stderr, "unknown command %q\n\n%s", remaining[0], usageText)
 		return 1

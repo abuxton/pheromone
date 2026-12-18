@@ -7,5 +7,5 @@ RUN CGO_ENABLED=0 GOOS=linux go build -o /pheromone-server ./cmd/pheromone-serve
 
 FROM gcr.io/distroless/static:nonroot
 COPY --from=builder /pheromone-server /pheromone-server
-EXPOSE 8081
+EXPOSE 8081 4426
 ENTRYPOINT ["/pheromone-server", "serve"]
