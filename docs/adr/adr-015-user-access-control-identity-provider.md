@@ -434,7 +434,7 @@ Deliverables (in priority order):
   Operators with an existing LDAP/AD directory should migrate to the Phase 2 LDAP adapter; the
   local store is not intended as a long-term enterprise user database.
 - **Phase 2 HTTP endpoints**: SAML ACS and OIDC callback require an HTTP(S) listener separate from
-  the gRPC port.  This will be addressed alongside the REST API gateway already planned in ADR-011.
+  the gRPC port.  This will be addressed alongside the REST API gateway already planned in ADR-021 (Port Assignment, formerly ADR-011).
 
 ### Open Items
 

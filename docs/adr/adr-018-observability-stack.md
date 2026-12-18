@@ -89,7 +89,7 @@ Full OTel trace propagation through gRPC interceptors is deferred to Phase 2, bl
 
 ### Negative / Trade-offs
 
-- `/metrics` is unauthenticated. Operators must enforce access via network policy, firewall rules, or a reverse proxy (Envoy, as evaluated in ADR-014) in production.
+- `/metrics` is unauthenticated. Operators must enforce access via network policy, firewall rules, or a reverse proxy (Envoy, as evaluated in ADR-022) in production.
 - The package-level `metrics.Registry` is a process-wide singleton; tests that exercise both the metrics package and the server package in the same process share gauge state. The `NewRegistry()` factory mitigates this for unit tests.
 - OTel trace context propagation is deferred; distributed tracing across server↔agent boundaries requires a future ADR.
 
@@ -101,7 +101,7 @@ Full OTel trace propagation through gRPC interceptors is deferred to Phase 2, bl
 |--------|----------------|
 | Use `prometheus.DefaultRegisterer` (global) | etcd and gRPC transitively self-register; leads to duplicate-registration panics in tests |
 | OpenTelemetry Prometheus exporter | Adds OTEL SDK dependency (~4 MB); deferred to Phase 2 with full interceptor chain |
-| Envoy as Prometheus scrape target | Envoy sidecar evaluation ongoing (ADR-014 Proposed); would duplicate metric set without custom Pheromone labels |
+| Envoy as Prometheus scrape target | Envoy sidecar evaluation ongoing (ADR-022 Proposed); would duplicate metric set without custom Pheromone labels |
 | Grafana Agent / Alloy | Additional ops complexity; standard Prometheus scrape is sufficient for Phase 1 |
 
 ---

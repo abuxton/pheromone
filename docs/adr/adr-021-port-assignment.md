@@ -1,4 +1,6 @@
-# ADR 011: Port Assignment for Pheromone Communication
+# ADR 021: Port Assignment for Pheromone Communication
+
+> Formerly ADR-011 (renumbered 2026-12-18 to remove a duplicate number; ADR-011 is Post-Action Hooks). See #131.
 
 ## Status
 Accepted

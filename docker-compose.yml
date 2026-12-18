@@ -1,4 +1,4 @@
-# Port assignments (ADR-011):
+# Port assignments (ADR-021, formerly ADR-011):
 #   4426 - gRPC Control Plane (AgentRegistry + TwinControl)
 #   4427 - gRPC Telemetry Plane (TelemetryStream)
 #   443  - HTTPS REST API (Phase 2)

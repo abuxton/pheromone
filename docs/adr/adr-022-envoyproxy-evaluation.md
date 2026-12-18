@@ -1,4 +1,6 @@
-# ADR 014: Envoy Proxy Evaluation — Monitoring, Observability, and Service Mesh Integration
+# ADR 022: Envoy Proxy Evaluation — Monitoring, Observability, and Service Mesh Integration
+
+> Formerly ADR-014 (renumbered 2026-12-18 to remove a duplicate number; ADR-014 is Security Architecture). See #131.
 
 ## Status
 
@@ -331,8 +333,8 @@ When the managed agent fleet grows beyond small deployments:
 
 1. **Add Envoy to `docker-compose.yml`** as a sidecar to the Pheromone server container.
    Provide a static Envoy config (`envoy.yaml`) with:
-   - Listener on `:4426` → cluster `pheromone_grpc` (forwards to server `:4426` — gRPC control port per ADR-011)
-   - Listener on `:4427` → cluster `pheromone_telemetry` (forwards to server `:4427` — gRPC telemetry port per ADR-011)
+   - Listener on `:4426` → cluster `pheromone_grpc` (forwards to server `:4426` — gRPC control port per ADR-021)
+   - Listener on `:4427` → cluster `pheromone_telemetry` (forwards to server `:4427` — gRPC telemetry port per ADR-021)
    - Admin API on `:9901`
    - Prometheus stats on `:9902`
 

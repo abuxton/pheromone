@@ -61,7 +61,7 @@ gRPC wiring (#133).
 
 ### Tasks (in order)
 
-1. [ ] #130 — ADR-011 port assignment vs implemented defaults (gRPC 50051 / HTTP 8081).
+1. [ ] #130 — ADR-021 (formerly ADR-011) port assignment vs implemented defaults (gRPC 50051 / HTTP 8081).
    Recommended: gRPC 4426/4427 in config defaults; 8081 as the dev HTTP port; 443/80 behind
    TLS or ingress in production (dated ADR-011 amendment).
 2. [ ] #131 — Renumber duplicate ADRs (011 Port Assignment → 021, 014 Envoy → 022,
@@ -78,7 +78,7 @@ gRPC wiring (#133).
 ### Acceptance Criteria
 
 - Every ADR's `Status` section matches `docs/adr/INDEX.md`, and every number is unique.
-- ADR-011 port defaults match `config generate` output, Compose, README and summary.md.
+- ADR-021 (Port Assignment) defaults match `config generate` output, Compose, README and summary.md.
 - Constitution describes the branching model in use.
 
 ---
