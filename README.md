@@ -19,7 +19,7 @@ Pheromone is a distributed digital-twin platform inspired by the pheromone-based
 - **Digital Twin Management**: Implement a 1:Many model where a single digital twin is used to manage and synchronize multiple matching nodes or workloads (see [ADR-004](docs/adr/adr-004-twin-model-schema.md)).
 - **Layered Architecture**: Split twins into OS-level twins and workload-level twins for managing distinct layers of node topology (see [ADR-001](docs/adr/adr-001-digital-twin-architecture.md)).
 - **Intent-Driven Communication**: Agents interpret the twin desired state as *intent* and reason autonomously about how to achieve it, consistent with the pheromone metaphor.
-- **gRPC Communication**: All agent-to-server and server-to-agent communication uses gRPC with Protocol Buffers for efficient, versioned contracts (see [ADR-003](docs/adr/adr-003-grpc-contracts.md), [ADR-011](docs/adr/adr-011-port-assignment.md)).
+- **gRPC Communication**: All agent-to-server and server-to-agent communication uses gRPC with Protocol Buffers for efficient, versioned contracts (see [ADR-003](docs/adr/adr-003-grpc-contracts.md), [ADR-021](docs/adr/adr-021-port-assignment.md)).
 - **Message Bus**: NATS JetStream provides the asynchronous event backbone between platform components (see [ADR-005](docs/adr/adr-005-message-queue.md)).
 - **Scalability and Observability**: Real-time insights across distributed systems using Prometheus metrics, Grafana dashboards, AI decision traces, and structured logging (see [ADR-018](docs/adr/adr-018-observability-stack.md), [ADR-019](docs/adr/adr-019-agent-ai-observability.md)).
 
@@ -90,7 +90,7 @@ etcd, NATS, the Pheromone server, agents, Prometheus, and Grafana — with a sin
 | `pheromone-prometheus` | 9090 | Prometheus metrics scraper |
 | `pheromone-grafana` | 3000 | Grafana observability dashboard |
 
-Port assignments follow [ADR-011](docs/adr/adr-011-port-assignment.md).
+Port assignments follow [ADR-021](docs/adr/adr-021-port-assignment.md).
 
 ### Quick Start
 

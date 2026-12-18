@@ -1,4 +1,6 @@
-# Architectural Decision Record (ADR) 001
+# Architectural Decision Record (ADR) 023
+
+> Formerly ADR-001 (renumbered 2026-12-18 to remove a duplicate number; ADR-001 is Digital Twin Architecture). See #131.
 
 ## Title: Assessment of OvermindTech's CLI and Source-Template Integration for the Pheromone Project
 

@@ -108,7 +108,7 @@ Which should be the default?
 - RS256 (asymmetric) separates signing (private key, server-only) from verification (public key,
   shareable).  The public key can be served at `GET /auth/jwks` without security risk, enabling:
   - Future OIDC federation (the JWKS endpoint is an OIDC Discovery requirement).
-  - Third-party services (e.g., API gateways, Envoy — ADR-014) to verify tokens without access to
+  - Third-party services (e.g., API gateways, Envoy — ADR-022) to verify tokens without access to
     the signing secret.
 - HS256 (symmetric) requires every verifier to share the signing secret, creating a secret
   distribution problem in distributed deployments.  Appropriate for single-node, air-gapped
@@ -224,7 +224,7 @@ source IP extracted from `grpc.peer` metadata
 
 **Alternatives considered**:
 - `uber-go/ratelimit` — leaky bucket; simpler but less controllable burst behaviour.
-- Envoy rate limiting (ADR-014 D_envoy) — correct long-term answer for multi-server; too much
+- Envoy rate limiting (ADR-022 D_envoy) — correct long-term answer for multi-server; too much
   infrastructure dependency for Phase 1.
 
 ---

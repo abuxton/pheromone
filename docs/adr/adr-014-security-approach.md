@@ -140,7 +140,7 @@ developers to run the same checks locally.
 
 - [ADR-003: gRPC Contracts](adr-003-grpc-contracts.md)
 - [ADR-007: Agentic AI Agent Model](adr-007-agentic-ai-agent-model.md)
-- [ADR-011: Port Assignment](adr-011-port-assignment.md)
+- [ADR-021: Port Assignment](adr-021-port-assignment.md)
 - [SECURITY.md](../../SECURITY.md)
 - [gosec](https://github.com/securego/gosec)
 - [govulncheck](https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck)

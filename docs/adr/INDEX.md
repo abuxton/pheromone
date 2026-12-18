@@ -1,17 +1,14 @@
 # Pheromone ADR Index & Decision Status
 
-**Updated**: 2026-12-12 (status sync with ADR files: ADR-001 → Proposed, ADR-005 → Accepted; added missing ADR-001 OvermindTech, ADR-002 results, ADR-011 Port Assignment rows; review issues #126–#132)
+**Updated**: 2026-12-18 (renumbered duplicates per #131: Port Assignment 011 → 021, Envoy 014 → 022, OvermindTech 001 → 023) — previously 2026-12-12 (status sync with ADR files: ADR-001 → Proposed, ADR-005 → Accepted; added missing ADR-001 OvermindTech, ADR-002 results, ADR-011 Port Assignment rows; review issues #126–#132)
 
 ## Decision Timeline & Status
 
 > **Status source of truth**: the `Status` section of each ADR file. This index mirrors it — update both together.
->
-> **Duplicate numbers**: 001, 011 and 014 are each used by two decision records (002 has a results companion). Rows below are disambiguated by title until renumbering is resolved in [#131](https://github.com/abuxton/pheromone/issues/131).
 
 | ADR | Title | Status | Phase | Focus | Links |
 |-----|-------|--------|-------|-------|-------|
 | **001** | Digital Twin Architecture Design | ⏳ Proposed | Phase 0 (Foundation) | Initial architecture, lang/protocols/frameworks | Original ADR; review [#126](https://github.com/abuxton/pheromone/issues/126) |
-| **001** | OvermindTech CLI & Source-Template Assessment (`001-overmindtech-cli-source-template-assessment.md`) | ⏳ Proposed | Phase 0 (Spike) | Evaluate OvermindTech CLI/Source-Template for dev workflow | #52; renumber [#131](https://github.com/abuxton/pheromone/issues/131) |
 | **002** | Server Architecture | ✅ Accepted | Phase 1 (MVP) | In-memory + etcd hybrid | spec-001 FR-002,013,014 |
 | 002 (results) | Performance Validation Results (`adr-002-performance-validation.md`) | — Companion | Phase 1 (MVP) | Spike results for ADR-002 (cache hit ratio, etcd latency, recovery) | ADR-002 |
 | **003** | gRPC Service Contracts | ✅ Accepted | Phase 1 (MVP) | Four services (AgentRegistry/TwinControl/TelemetryStream + ActionEventService from ADR-011) | spec-001 FR-005,006,007 |
@@ -22,11 +19,9 @@
 | **008** | AI Model Selection — Local vs. Remote Reasoning Engine | ✅ Accepted | Phase 2 (AI Reasoning) | Ollama (local), llamafile (edge), remote API; OS recommendations | ADR-007,006,003 |
 | **009** | OpenClaw Evaluation — Central Server and Agent Role Assessment | ✅ Accepted | Phase 2 (AI Reasoning) | OpenClaw as server/agent candidate; extends ADR-008 | ADR-008,007,003 |
 | **010** | Evaluate Signal Protocol (signalapp) for Server↔Agent Communication | ✅ Accepted | Phase 1 (Security Review) | Signal Protocol not suitable; gRPC+mTLS confirmed; AGPL/Go/throughput constraints | ADR-001,003,005 |
-| **011** | Port Assignment for Pheromone Communication (`adr-011-port-assignment.md`) | ✅ Accepted | Phase 1 (MVP) | 4426 gRPC control, 4427 gRPC telemetry, 443/80 REST | ADR-003; re-review [#130](https://github.com/abuxton/pheromone/issues/130) |
 | **011** | Post-Action Hooks — Notifications, Webhooks, and Package Delivery | ✅ Accepted | Phase 1 (MVP) | Notification Skill (agent-side) + Post-Action Hook Service (server-side); direct end-user notify | ADR-003,005,006,007,010 |
 | **012** | Vagrant Testing Environment | ✅ Accepted | Phase 1 (MVP) | Multi-machine Vagrant setup (Ubuntu 24.04 + Debian 12) for server/agent integration testing | ADR-001,002,008 |
 | **013** | Swamp Evaluation — System Initiative AI Automation CLI | ⏳ Proposed | Phase 0 (Spike) | Swamp not adopted (AGPL v3, TypeScript/Deno, single-machine CLI); Definition/CEL model noted as ADR-004 reference | ADR-003,004,007,010; review [#128](https://github.com/abuxton/pheromone/issues/128) |
-| **014** | Envoy Proxy Evaluation — Monitoring, Observability, and Service Mesh Integration | ⏳ Proposed | Phase 1 (Spike) | Server-side ingress recommended (Phase 1); per-agent sidecar and xDS control plane deferred to Phase 2 | ADR-002,003,005,010,012 |
 | **014** | Security Architecture | ✅ Accepted | Phase 1 (Security) | TLS enforcement, gRPC auth interceptors (Phase 2), config permissions hardened, vulnerability scanning in CI | ADR-003,007,010,011 |
 | **015** | User Access Control & Identity Provider Integration | ⏳ Proposed | Phase 1–3 (Auth/IAM) | Local auth (bcrypt/etcd), four-role RBAC, RS256 JWT, gRPC interceptor chain, IdP plugin adapter (LDAP/SAML/OIDC) | ADR-002,003,006,007,014; spec-002; review [#129](https://github.com/abuxton/pheromone/issues/129) |
 | **016** | Stateless Server — Dataplane Selection | ⏳ Proposed | Phase 2 (Scalability) | PostgreSQL as primary dataplane; etcd retained for control plane; server becomes stateless | ADR-002,003,014 |
@@ -34,6 +29,9 @@
 | **018** | Observability Stack — Prometheus, OpenTelemetry, Grafana | ✅ Accepted | Phase 1 (MVP) | `/metrics` endpoint; 6 key metrics; Prometheus + Grafana in docker-compose; isolated registry design | ADR-003,005,014,017 |
 | **019** | Agent & AI Observability — Reasoning Traces, Twin Diff, Action Audit | ✅ Accepted | Phase 1 (MVP) | `ReasonerTrace` struct; `TraceStore` ring buffer; `/agents/{id}/traces` + `/twins/{id}/diff` REST endpoints; UI trace viewer panel | ADR-007,008,017,018 |
 | **020** | OpenSWE Pattern Evaluation — SWE/DevOps Expert Agent Skills | ✅ Accepted | Phase 2 (AI Reasoning) | OpenSWE patterns adopted (sandbox isolation, tool curation, context engineering, subagent orchestration, GitOps PR, middleware safety nets); Python/LangGraph runtime not adopted; 6 new Go skills + middleware enhancements | ADR-007,006,011,017,018,019 |
+| **021** | Port Assignment for Pheromone Communication (formerly ADR-011) | ✅ Accepted | Phase 1 (MVP) | 4426 gRPC control, 4427 gRPC telemetry, 443/80 REST | ADR-003; re-review [#130](https://github.com/abuxton/pheromone/issues/130) |
+| **022** | Envoy Proxy Evaluation — Monitoring, Observability, and Service Mesh Integration (formerly ADR-014) | ⏳ Proposed | Phase 1 (Spike) | Server-side ingress recommended (Phase 1); per-agent sidecar and xDS control plane deferred to Phase 2 | ADR-002,003,005,010,012 |
+| **023** | OvermindTech CLI & Source-Template Assessment (formerly ADR-001) | ⏳ Proposed | Phase 0 (Spike) | Evaluate OvermindTech CLI/Source-Template for dev workflow | #52 |
 
 ---
 
@@ -59,7 +57,7 @@
 ### Layer 3: Telemetry & Extensibility (ADR-005, 006, 011)
 - ✅ ADR-005: How metrics flow to observability tools (NATS/Kafka)
 - ⏳ ADR-006: How developers extend platform (agent scaffold)
-- ✅ ADR-011 (Port Assignment): 4426/4427 gRPC, 443/80 REST — implementation defaults differ, see #130
+- ✅ ADR-021 (Port Assignment): 4426/4427 gRPC, 443/80 REST — implementation defaults differ, see #130
 - ✅ ADR-011: Post-action hooks — Notification Skill + server-side hook service; webhooks, package delivery, direct end-user notification
 
 ### Layer 4: Security & Identity (ADR-014, ADR-015)
@@ -83,9 +81,9 @@
 - **ADR-008**: AI model selection (Ollama/llamafile/remote); OS recommendations (Ubuntu 24.04 LTS, Talos Linux)
 - **ADR-009**: OpenClaw evaluation (confirms ADR-008 Ollama decision; no core architecture change)
 - **ADR-010**: Signal Protocol (signalapp) evaluation — NOT adopted; gRPC+mTLS confirmed as server↔agent security layer ✅ **Accepted**
-- **ADR-011 (Port Assignment)**: Port assignment — 4426 (gRPC control), 4427 (gRPC telemetry), 443/80 (HTTP/HTTPS REST API)
+- **ADR-021 (Port Assignment)**: Port assignment — 4426 (gRPC control), 4427 (gRPC telemetry), 443/80 (HTTP/HTTPS REST API)
 - **ADR-013**: Swamp (System Initiative) evaluation — NOT adopted; AGPL v3 licence + TypeScript/Deno mismatch; YAML/CEL Definition model noted as ADR-004 reference
-- **ADR-014**: Envoy Proxy evaluation — server-side ingress recommended (Phase 1); per-agent sidecar and xDS control plane deferred to Phase 2
+- **ADR-022**: Envoy Proxy evaluation — server-side ingress recommended (Phase 1); per-agent sidecar and xDS control plane deferred to Phase 2
 - **ADR-015**: User Access Control — local auth + RBAC + JWT + gRPC interceptor chain; IdP adapter pattern (Phase 2)
 - **ADR-016**: Stateless server dataplane — PostgreSQL selected as primary durable store; etcd retained for control-plane coordination; server becomes crash-recoverable
 - **ADR-020**: OpenSWE Pattern Evaluation — architectural patterns adopted for Phase 2 SWE/DevOps Agent Skills; 5 tech spikes required before Phase 2 implementation begins ✅ **Accepted**
@@ -123,7 +121,7 @@ ADR-001 (Foundation)
         ├─→ ADR-010 (Signal Protocol — mTLS confirmed) [accepted]
         │    └─→ ADR-011 (Post-Action Hooks — mTLS for webhook credential transport)
         └─→ ADR-011 (Post-Action Hooks — notification as post-reasoning-loop step)
-ADR-014 (Envoy Proxy Evaluation — monitoring, observability, service mesh)
+ADR-022 (Envoy Proxy Evaluation — monitoring, observability, service mesh)
    ├─→ ADR-003 (gRPC Contracts — Envoy proxies existing services)
    ├─→ ADR-010 (mTLS confirmed — Envoy can own TLS termination via SDS)
    └─→ ADR-012 (Vagrant — Envoy added to server provisioning scripts)
@@ -174,9 +172,9 @@ Before ADR Acceptance, run these validation spikes:
 | ADR-011 | HTTP webhook dispatch at scale | Server dispatching hooks to 100 endpoints with 1000 simultaneous agent events | 6 hours |
 | ADR-011 | Agent direct notify resilience | Verify reasoning loop unblocked when notification destinations unreachable | 4 hours |
 | ADR-011 | HMAC webhook verification prototype | Signature generation/verification across Go agent and Python receiver | 2 hours |
-| ADR-014 | Envoy server-side ingress prototype | Add Envoy to docker-compose; validate gRPC traffic metrics and admin API | 4 hours |
-| ADR-014 | Per-agent sidecar RAM overhead spike | Measure `envoy:distroless` memory footprint on target managed instances | 4 hours |
-| ADR-014 | go-control-plane xDS server spike | Prototype Pheromone server as xDS control plane feeding agent registration into EDS | 12 hours |
+| ADR-022 | Envoy server-side ingress prototype | Add Envoy to docker-compose; validate gRPC traffic metrics and admin API | 4 hours |
+| ADR-022 | Per-agent sidecar RAM overhead spike | Measure `envoy:distroless` memory footprint on target managed instances | 4 hours |
+| ADR-022 | go-control-plane xDS server spike | Prototype Pheromone server as xDS control plane feeding agent registration into EDS | 12 hours |
 | ADR-015 | bcrypt cost=12 latency on arm64 (Raspberry Pi 4) | Verify login latency < 500 ms on resource-constrained hardware; evaluate cost=10 tradeoff | 2 hours |
 | ADR-015 | JWT RS256 interceptor hot-path benchmark | Measure per-RPC overhead of RSA public-key JWT validation under 1000 concurrent agents | 4 hours |
 | ADR-015 | LDAP adapter integration spike | Bind + group search against containerised OpenLDAP; validate group→role mapping | 6 hours |
@@ -252,14 +250,14 @@ All GitHub issues required to process ADR material and unblock development are t
 | Review and Accept ADR-012 | ADR Review | ADR-012 | — |
 | Review and Accept ADR-013 | ADR Review | ADR-013 | — |
 | Review Swamp YAML/CEL Definition model as ADR-004 reference input | Research | ADR-013/004 | 2h |
-| Review and Accept ADR-014 | ADR Review | ADR-014 | — |
-| Add Envoy proxy to `docker-compose.yml` for server-side monitoring | Implementation | ADR-014 | 2h |
-| Create static Envoy config for Pheromone gRPC ingress | Implementation | ADR-014 | 3h |
-| Document Pheromone Prometheus/Envoy metric catalogue | Documentation | ADR-014 | 2h |
-| Add Envoy to Vagrant server provisioning scripts | Implementation | ADR-014 | 2h |
-| Spike: per-agent Envoy sidecar RAM overhead on target instances | Tech Spike | ADR-014 | 4h |
-| Spike: go-control-plane xDS server in Pheromone server process | Tech Spike | ADR-014 | 12h |
-| Spike: SDS certificate management via Envoy for agent mTLS | Tech Spike | ADR-014 | 8h |
+| Review and Accept ADR-022 | ADR Review | ADR-022 | — |
+| Add Envoy proxy to `docker-compose.yml` for server-side monitoring | Implementation | ADR-022 | 2h |
+| Create static Envoy config for Pheromone gRPC ingress | Implementation | ADR-022 | 3h |
+| Document Pheromone Prometheus/Envoy metric catalogue | Documentation | ADR-022 | 2h |
+| Add Envoy to Vagrant server provisioning scripts | Implementation | ADR-022 | 2h |
+| Spike: per-agent Envoy sidecar RAM overhead on target instances | Tech Spike | ADR-022 | 4h |
+| Spike: go-control-plane xDS server in Pheromone server process | Tech Spike | ADR-022 | 12h |
+| Spike: SDS certificate management via Envoy for agent mTLS | Tech Spike | ADR-022 | 8h |
 | Implement Vagrant provisioning scripts | Implementation | ADR-012 | 4h |
 | Implement gRPC proto definitions | Implementation | ADR-003 | 8h |
 | Review and Accept ADR-016 | ADR Review | ADR-016 | — |
@@ -300,5 +298,5 @@ All GitHub issues required to process ADR material and unblock development are t
 
 ---
 
-**Status**: ✅ **ADRs 002, 003, 004, 005, 007, 008, 009, 010, 011(Port Assignment), 011(Post-Action Hooks), 012, 014(Security), 017, 018, 019, 020 ACCEPTED — ADRs 001(Digital Twin), 001(OvermindTech), 006, 013, 014(Envoy), 015, 016 PROPOSED - READY FOR TEAM REVIEW**
+**Status**: ✅ **ADRs 002, 003, 004, 005, 007, 008, 009, 010, 011, 012, 014, 017, 018, 019, 020, 021 ACCEPTED — ADRs 001, 006, 013, 015, 016, 022, 023 PROPOSED - READY FOR TEAM REVIEW**
 **Updated**: 2026-12-12 (status sync with ADR files; see top of index) — previously 2026-03-18 (ADR-020 accepted — OpenSWE Pattern Evaluation: SWE/DevOps Expert Agent Skills; 6 new Phase 2 skills + middleware enhancements adopted)

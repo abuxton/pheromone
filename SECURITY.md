@@ -241,7 +241,7 @@ go mod verify
 
 - [ADR-003: gRPC Contracts](docs/adr/adr-003-grpc-contracts.md)
 - [ADR-007: Agentic AI Agent Model](docs/adr/adr-007-agentic-ai-agent-model.md)
-- [ADR-011: Port Assignment](docs/adr/adr-011-port-assignment.md)
+- [ADR-021: Port Assignment](docs/adr/adr-021-port-assignment.md)
 - [ADR-014: Security Architecture](docs/adr/adr-014-security-approach.md)
 - [OWASP Top 10](https://owasp.org/www-project-top-ten/)
 - [Go Security Best Practices](https://go.dev/doc/security)

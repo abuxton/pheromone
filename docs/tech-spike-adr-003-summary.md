@@ -192,6 +192,6 @@ All success criteria passed.  The three-service gRPC design (`AgentRegistry`, `T
 - [ADR-003: gRPC Service Contracts](adr/adr-003-grpc-contracts.md)
 - [ADR-007: Agentic AI Agent Model](adr/adr-007-agentic-ai-agent-model.md)
 - [ADR-010: Signal Protocol Evaluation](adr/adr-010-signal-protocol-evaluation.md)
-- [ADR-011: Port Assignment](adr/adr-011-port-assignment.md)
+- [ADR-021: Port Assignment](adr/adr-021-port-assignment.md)
 - [Tech Spike ADR-002 Summary](tech-spike-adr-002-summary.md)
 - [Benchmark Documentation](../benchmark/README.md)
