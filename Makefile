@@ -138,6 +138,7 @@ compose-certs: ## Create dev mTLS certificates in deploy/certs (idempotent; dev 
 	go run ./cmd/pheromone-server certs init --dir deploy/certs --server-name pheromone-server,localhost,127.0.0.1 --agent agent-01
 	@# Keys stay 0600. Docker Desktop bind mounts let the containers (UID 65532)
 	@# read them; on a Linux host run: sudo chown -R 65532 deploy/certs
+	@if [ "$$(uname)" = "Linux" ]; then echo "NOTE: the containers run as UID 65532 and keys are 0600; run: sudo chown -R 65532 deploy/certs"; fi
 
 .PHONY: compose-up-mtls
 compose-up-mtls: compose-certs ## Start core services with mutual TLS on the gRPC control plane (ADR-014)
