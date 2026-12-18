@@ -40,15 +40,16 @@ Examples:
 
 ## Development Workflow
 
-1. **Create a feature branch** from `main`
-2. **Implement with tests** — new features MUST include unit tests
-3. **Run the test suite**:
+1. **Pick up or plan the work in Until**: `untl brief` explains Tickets, Plans and Jobs; Plans are reviewed before implementation
+2. **Create a short-lived branch** from `main` (there is no `develop` branch)
+3. **Implement with tests** — new features MUST include unit tests
+4. **Run the test suite**:
    ```bash
    make test              # unit tests + race detector
    make lint              # golangci-lint
    make validate-offline  # offline validation suite
    ```
-4. **Open a PR** targeting `main`
+5. **Open a PR** targeting `main`; it is squash-merged once required checks pass
 
 ## ADR Process
 
@@ -56,7 +57,7 @@ Material architecture changes MUST be documented in an ADR before implementation
 
 1. Copy `.specify/templates/adr-template.md` to `docs/adr/adr-NNN-short-name.md` using the next unused number (check `docs/adr/INDEX.md` — numbers must be unique)
 2. Document: Context → Decision → Rationale → Consequences
-3. Status: `Proposed` → `Accepted` (after spike/validation) → `Deprecated`
+3. Status: `Proposed` → `Accepted` (after spike/validation) → `Deprecated`. Acceptance needs one maintainer approval while the project has a single maintainer, two once it has more (constitution v3.0.0, ADR-024)
 4. Reference the ADR in your commit messages and PR description
 
 See `docs/adr/INDEX.md` for the full ADR inventory.

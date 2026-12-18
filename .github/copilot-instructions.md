@@ -27,7 +27,8 @@ Primary languages: **Go 1.26+** (see `go.mod`) (agents, server) and **Rust** (pe
 | Constitution | `.specify/memory/constitution.md` | Non-negotiable project principles |
 | Core Go code | `internal/` | Main implementation |
 | Entrypoints | `cmd/` | Binaries (`pheromone-agent`, `pheromone-server`) |
-| Speckit agents | `.github/agents/` | Feature lifecycle agent prompts |
+| Work tracking | Until (`untl brief`) | Tickets, Plans, Jobs in this Git repo |
+| Speckit agents (historical) | `.github/agents/` | Superseded by Until (ADR-024) |
 | Local skills | `skills/` | Reusable implementation guidance |
 | Temp workspace | `tmp/` | Required scratch/output location |
 
@@ -72,32 +73,13 @@ Coverage targets: ≥70% for new Go code, ≥50% for integration paths.
 Commit format: `<type>(<scope>): <description> - ADR-NNN`
 Examples: `feat(agent): add gRPC streaming - ADR-015`, `fix(api): handle nil twin state gracefully`
 
-## ADR-Driven Workflow (Mandatory)
+## ADR-Driven Until Workflow (Mandatory)
 
-1. Identify a significant architectural decision
-2. Create an ADR in `./docs/adr/adr-NNN-descriptive-name.md` before implementation
-3. Reference the ADR number in the feature branch name, PR description, and squash-commit message
-4. Use Speckit agents to flow from decision → specification → implementation
+1. Create an ADR in `./docs/adr/adr-NNN-descriptive-name.md` before implementing an architecturally-significant change
+2. Plan and track the work in Until: run `untl brief` and follow it (Ticket → reviewed Plan → Jobs → agent check)
+3. Branch from `main`; reference the ADR or issue in the branch name, PR description and squash-commit message; squash-merge into `main`
 
-All PRs MUST include: ADR reference, spec link (if generated), test coverage report, and alignment summary.
-
-## Speckit Agent Routing
-
-Prefer agents in `.github/agents/` for artifact-driven work:
-
-| Stage | Agent | Key Output |
-|-------|-------|------------|
-| Specify | `speckit.specify` | `spec.md` |
-| Clarify | `speckit.clarify` | Clarified `spec.md` |
-| Plan | `speckit.plan` | `plan.md`, design docs |
-| Tasks | `speckit.tasks` | `tasks.md` |
-| Analyze | `speckit.analyze` | Consistency report |
-| Implement | `speckit.implement` | Code + updated task state |
-| Checklist | `speckit.checklist` | Requirement checklists |
-| Constitution | `speckit.constitution` | Updated constitution |
-| Tasks→Issues | `speckit.taskstoissues` | GitHub issues |
-
-Preferred lifecycle: `speckit.specify` → `speckit.clarify` → `speckit.plan` → `speckit.tasks` → `speckit.analyze` → `speckit.implement`
+Speckit agents in `.github/agents/` are historical (superseded by ADR-024); don't start new work with them.
 
 ## Skill-Aware Workflow
 

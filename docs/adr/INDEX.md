@@ -32,6 +32,7 @@
 | **021** | Port Assignment for Pheromone Communication (formerly ADR-011) | ✅ Accepted | Phase 1 (MVP) | 4426 gRPC control, 4427 gRPC telemetry, 443/80 REST | ADR-003; re-review [#130](https://github.com/abuxton/pheromone/issues/130) |
 | **022** | Envoy Proxy Evaluation — Monitoring, Observability, and Service Mesh Integration (formerly ADR-014) | ⏳ Proposed | Phase 1 (Spike) | Server-side ingress recommended (Phase 1); per-agent sidecar and xDS control plane deferred to Phase 2 | ADR-002,003,005,010,012 |
 | **023** | OvermindTech CLI & Source-Template Assessment (formerly ADR-001) | ⏳ Proposed | Phase 0 (Spike) | Evaluate OvermindTech CLI/Source-Template for dev workflow | #52 |
+| **024** | Amend the Constitution — Trunk-Based Branching and the Until Workflow | ⏳ Proposed | Governance | Constitution v3.0.0: branches from and squash-merged into `main`; Until replaces Speckit; one approval while single maintainer | [#132](https://github.com/abuxton/pheromone/issues/132) |
 
 ---
 
@@ -292,11 +293,11 @@ All GitHub issues required to process ADR material and unblock development are t
 - **Plan (ADR-020)**: `.specify/memory/plan-003-swe-devops-agent-skills.md`
 - **Status**: `.specify/memory/PHASE1-STATUS.md`
 - **Quality Checklist**: `.specify/memory/checklists/spec-001-quality.md`
-- **Constitution**: `.specify/memory/constitution.md` (v2.0.0)
+- **Constitution**: `.specify/memory/constitution.md` (v3.0.0, ADR-024)
 - **ADR Framework**: `docs/adr/README.md`
 - **Required Issues**: `docs/REQUIRED-ISSUES.md`
 
 ---
 
-**Status**: ✅ **ADRs 002, 003, 004, 005, 007, 008, 009, 010, 011, 012, 014, 017, 018, 019, 020, 021 ACCEPTED — ADRs 001, 006, 013, 015, 016, 022, 023 PROPOSED - READY FOR TEAM REVIEW**
+**Status**: ✅ **ADRs 002, 003, 004, 005, 007, 008, 009, 010, 011, 012, 014, 017, 018, 019, 020, 021 ACCEPTED — ADRs 001, 006, 013, 015, 016, 022, 023, 024 PROPOSED - READY FOR TEAM REVIEW**
 **Updated**: 2026-12-12 (status sync with ADR files; see top of index) — previously 2026-03-18 (ADR-020 accepted — OpenSWE Pattern Evaluation: SWE/DevOps Expert Agent Skills; 6 new Phase 2 skills + middleware enhancements adopted)
