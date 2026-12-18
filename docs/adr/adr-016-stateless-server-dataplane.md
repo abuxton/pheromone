@@ -1,7 +1,8 @@
 # ADR-016: Stateless Server — Dataplane Selection
 
-**Status**: Proposed
-**Date**: 2026-03-10
+**Status**: Accepted (2026-12-18) by the maintainer (single-maintainer approval, constitution v3.0.0 / ADR-024). Applies from FEAT-2 ([#134](https://github.com/abuxton/pheromone/issues/134)); see [Update 2026-12-18](#update-2026-12-18-accepted-mongodb-assessed-feat-2-goes-straight-to-postgresql).
+_Previously: Proposed (2026-03-10)._
+**Date**: 2026-03-10 (amended 2026-12-18)
 **Author**: @copilot
 **Spec**: `.specify/memory/spec-002-stateless-server-dataplane.md`
 **Plan**: `.specify/memory/plan-002-stateless-server-dataplane.md`
@@ -212,25 +213,50 @@ The following twelve criteria were applied consistently to every candidate. Must
 
 ---
 
+### Candidate G — MongoDB (added 2026-12-18)
+
+**Overview**: Document database storing BSON documents. Self-hosted MongoDB Community Server, or the managed MongoDB Atlas service. Go driver: `go.mongodb.org/mongo-driver/v2` (Apache 2.0).
+
+| Criterion | Assessment |
+|---|---|
+| C-01 Latency | Single-document read/write by `_id`: low single-digit ms locally. Well within target. |
+| C-02 Ops complexity | Moderate, similar to PostgreSQL: one container locally; a replica set is needed for multi-document transactions and change streams. |
+| C-03 Encryption at rest | Native encryption at rest (WiredTiger encrypted storage engine) is an **Enterprise / Atlas** feature. Community Server relies on filesystem encryption (LUKS), like PostgreSQL. Client-side field-level encryption is available in the drivers. |
+| C-04 Transport TLS/mTLS | Full TLS and x.509 client-certificate authentication. ✅ |
+| C-05 Backup/recovery | `mongodump`/`mongorestore` and filesystem snapshots. Continuous backup with point-in-time restore is an Atlas / Ops Manager (commercial) feature. |
+| C-06 Data sovereignty | Community Server can run fully on-premises. Atlas is SaaS and would break the "no mandatory SaaS" constraint. |
+| C-07 Go client | Official driver, actively maintained, Apache 2.0. ✅ |
+| C-08 Licensing | **MongoDB Community Server is licensed under the Server Side Public License (SSPL v1)**, which is not OSI-approved and places stronger obligations than AGPL on anyone offering the software as a service. The Constraints table rules out AGPL, so SSPL is disqualifying for a server that operators install on-premises or offer as a service. ❌ |
+| C-09 Scalability | Native sharding and replica sets; strong horizontal story. |
+| C-10 etcd conflict | None. Independent of etcd. |
+| C-11 Schema flexibility | Excellent for nested YAML/JSON twin models. |
+| C-12 Community | Very large; single corporate owner controls licence. |
+
+**Fit with Pheromone's data**: most server state is relational: users and API keys (ADR-015), groups and agent ↔ twin assignment (1:Many, ADR-004), changesets tied to twins, and the append-only audit log. These need joins, foreign keys and multi-entity transactions ("write the twin and its changeset together"). PostgreSQL JSONB already covers the document-shaped part (twin models) while keeping the relational parts relational.
+
+**Summary**: ❌ Fails C-08 (SSPL licence), and its main strengths (schema-free nested documents, built-in sharding) are covered by PostgreSQL JSONB or not needed at Pheromone's scale. **Not recommended.** Using Atlas to avoid self-hosting would breach C-06.
+
+---
+
 ## Candidate Scoring Matrix
 
 Scores: 3 = Fully meets criterion; 2 = Meets with caveats; 1 = Partial / workaround required; 0 = Does not meet (disqualifying for Must-Have).
 
-| Criterion | Weight | PostgreSQL | BoltDB | BadgerDB | etcd (extend) | Valkey | Flat File |
-|---|---|---|---|---|---|---|---|
-| C-01 Latency | High | 3 | 3 | 3 | 2 | 3 | 1 |
-| C-02 Ops complexity | High | 2 | 3 | 3 | 3 | 2 | 3 |
-| C-03 Encryption at rest | Med | 2 | 1 | 3 | 2 | 1 | 1 |
-| C-04 TLS / mTLS | High | 3 | N/A→2 | N/A→2 | 3 | 2 | 0 |
-| C-05 Backup / recovery | High | 3 | 2 | 2 | 2 | 2 | 1 |
-| C-06 Data sovereignty | Med | 3 | 3 | 3 | 3 | 3 | 3 |
-| C-07 Go client | High | 3 | 3 | 3 | 3 | 3 | 3 |
-| C-08 Licensing | High | 3 | 3 | 3 | 3 | 3 | 3 |
-| C-09 Scalability | Med | 3 | 1 | 1 | 1 | 3 | 0 |
-| C-10 etcd conflict | Med | 3 | 3 | 3 | 0 | 3 | 3 |
-| C-11 Schema flexibility | Med | 3 | 2 | 2 | 2 | 2 | 3 |
-| C-12 Community / LTS | Med | 3 | 2 | 2 | 3 | 2 | 1 |
-| **Weighted Total** | | **34** | **28** | **30** | **27** | **29** | **23** |
+| Criterion | Weight | PostgreSQL | BoltDB | BadgerDB | etcd (extend) | Valkey | Flat File | MongoDB |
+|---|---|---|---|---|---|---|---|---|
+| C-01 Latency | High | 3 | 3 | 3 | 2 | 3 | 1 | 3 |
+| C-02 Ops complexity | High | 2 | 3 | 3 | 3 | 2 | 3 | 2 |
+| C-03 Encryption at rest | Med | 2 | 1 | 3 | 2 | 1 | 1 | 1 |
+| C-04 TLS / mTLS | High | 3 | N/A→2 | N/A→2 | 3 | 2 | 0 | 3 |
+| C-05 Backup / recovery | High | 3 | 2 | 2 | 2 | 2 | 1 | 2 |
+| C-06 Data sovereignty | Med | 3 | 3 | 3 | 3 | 3 | 3 | 3 |
+| C-07 Go client | High | 3 | 3 | 3 | 3 | 3 | 3 | 3 |
+| C-08 Licensing | High | 3 | 3 | 3 | 3 | 3 | 3 | 0 |
+| C-09 Scalability | Med | 3 | 1 | 1 | 1 | 3 | 0 | 3 |
+| C-10 etcd conflict | Med | 3 | 3 | 3 | 0 | 3 | 3 | 3 |
+| C-11 Schema flexibility | Med | 3 | 2 | 2 | 2 | 2 | 3 | 3 |
+| C-12 Community / LTS | Med | 3 | 2 | 2 | 3 | 2 | 1 | 3 |
+| **Weighted Total** | | **34** | **28** | **30** | **27** | **29** | **23** | **29** (fails C-08) |
 
 _Note: BoltDB and BadgerDB receive 2 for C-04 in the embedded scenario because there is no transport attack surface; however they score 0 for Phase 2 multi-server TLS because they have no network interface. For a single-server MVP this is acceptable; for Phase 2 it is disqualifying._
 
@@ -263,6 +289,7 @@ _Note: BoltDB and BadgerDB receive 2 for C-04 in the embedded scenario because t
 | **etcd (extend)** | 1 MB value ceiling, 8 GB data recommendation exceeded at Phase 2 scale; mixing data and control plane I/O is an explicit etcd anti-pattern |
 | **Valkey / Redis** | No native encryption at rest; suitable as cache layer only |
 | **Flat File** | No transactions, no distributed access, poor scan performance, no Phase 2 path |
+| **MongoDB** | SSPL licence fails C-08; Pheromone's data is mostly relational; JSONB covers twin documents; Atlas breaches C-06 |
 
 ---
 
@@ -380,6 +407,19 @@ Phase 1 recommendation: **daily `pg_basebackup` + continuous WAL archiving**. Th
 
 ---
 
+## Update 2026-12-18: Accepted, MongoDB assessed, FEAT-2 goes straight to PostgreSQL
+
+The maintainer reviewed PostgreSQL against MongoDB and accepted this ADR with PostgreSQL as the primary dataplane (Candidate G added above). Changes to how the decision is delivered:
+
+1. **No etcd Layer 2 first.** FEAT-2 ([#134](https://github.com/abuxton/pheromone/issues/134)) puts server state behind a repository interface in `internal/api` and implements it with PostgreSQL directly (the in-memory implementation stays for unit tests). The etcd hybrid store in `internal/store` is not wired in as the durable store.
+2. **No etcd → PostgreSQL migration.** No deployment has persisted twin state in etcd, so the migration utility (I-02, `cmd/migrate-etcd-to-postgres`) is no longer needed.
+3. **Phase.** PostgreSQL arrives in Phase 1 (local stage, docker compose `postgres` profile and `deploy/postgres/init.sql`), not Phase 2. Schema is managed by versioned migrations instead of the init script once FEAT-2 lands.
+4. **Open question for FEAT-2 planning: is etcd still needed?** The goal is local first, then a cloud deployment with minimal infrastructure and cost. PostgreSQL can cover the coordination jobs listed for etcd (LISTEN/NOTIFY for change notifications, advisory locks or a lease table for leader election, `last_seen_at` for heartbeats). If it does, etcd becomes optional for local and small cloud setups. This is not decided here; record the answer in the FEAT-2 Plan or a follow-up ADR.
+5. **ADR-015 user store.** ADR-015 (Proposed) places local users in etcd. Users and API keys should follow this ADR into PostgreSQL when ADR-015 is reviewed.
+6. **Cloud.** Any managed PostgreSQL 16+ service satisfies this ADR for the cloud stage, provided TLS (`sslmode=verify-full`) is used. C-06 still requires that self-hosted PostgreSQL remains a supported option.
+
+---
+
 ## Transition Path from ADR-002
 
 | ADR-002 Layer | Current Owner | Post-ADR-016 Owner | Migration Notes |
@@ -398,7 +438,7 @@ A one-time migration utility (`cmd/migrate-etcd-to-postgres`) will:
 4. Verify row counts match.
 5. Delete migrated keys from etcd (or leave for a configurable grace period).
 
-This utility is a follow-up implementation issue (I-02).
+This utility was a follow-up implementation issue (I-02). _Superseded 2026-12-18: not needed, see Update 2026-12-18._
 
 ---
 
@@ -436,14 +476,14 @@ The following issues are required to implement the decision in this ADR. All imp
 | # | Title | Priority | Estimate | ADR Reference |
 |---|---|---|---|---|
 | I-01 | Implement PostgreSQL dataplane adapter in Pheromone server | P1 | 16–24 h | ADR-016 §Decision |
-| I-02 | One-time migration utility: etcd Layer 2 keys → PostgreSQL | P1 | 8–12 h | ADR-016 §Transition Path |
+| ~~I-02~~ | ~~One-time migration utility: etcd Layer 2 keys → PostgreSQL | P1 | 8–12 h | ADR-016 §Transition Path~~ (not needed, see Update 2026-12-18) |
 | I-03 | Configure mTLS for server ↔ PostgreSQL connection (sslmode=verify-full) | P1 | 4–8 h | ADR-016 §Security |
 | I-04 | Deploy PostgreSQL to Vagrant environment (ADR-012) and docker-compose | P2 | 4–6 h | ADR-016, ADR-012 |
 | I-05 | Implement encryption at rest: LUKS setup for PostgreSQL data directory | P2 | 4–8 h | ADR-016 §Security |
 | I-06 | Write backup and recovery runbook (pg_basebackup + WAL archiving) | P2 | 4 h | ADR-016 §Backup |
 | I-07 | Add Prometheus metrics for PostgreSQL health, connection pool, and query latency | P2 | 4 h | ADR-016, ADR-002 |
 | I-08 | Tech spike: throughput at 1 000 agents with pgxpool (read/write p99) | P2 | 6–8 h | ADR-016 §Constraints |
-| I-09 | Review and Accept ADR-016 | P1 | — | ADR-016 |
+| I-09 | Review and Accept ADR-016 | P1 | — | ADR-016 (done 2026-12-18) |
 
 ---
 
@@ -473,4 +513,4 @@ The following issues are required to implement the decision in this ADR. All imp
 ---
 
 **Decision Date**: 2026-03-10
-**Status**: Proposed — awaiting 2 approvals per Constitution §II
+**Status**: Accepted (2026-12-18), single-maintainer approval per constitution v3.0.0
