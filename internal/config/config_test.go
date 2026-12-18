@@ -165,6 +165,72 @@ ui:
 	}
 }
 
+func TestLoadServerConfig_UIUsersMergedByUsername(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "00-base.yaml", `
+ui:
+  users:
+    - {username: alice, password_hash: old-hash, role: observer}
+    - {username: bob, password_hash: bob-hash, role: admin}
+`)
+	writeFile(t, dir, "10-override.yaml", `
+ui:
+  users:
+    - {username: Alice, password_hash: new-hash, role: admin}
+    - {username: carol, password_hash: carol-hash, role: operator}
+`)
+
+	cfg, err := config.LoadServerConfig(dir)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(cfg.UI.Users) != 3 {
+		t.Fatalf("want 3 users (alice replaced, bob kept, carol added), got %+v", cfg.UI.Users)
+	}
+	alice := cfg.UI.Users[0]
+	if alice.PasswordHash != "new-hash" || alice.Role != "admin" {
+		t.Errorf("alice: want the later file's entry, got %+v", alice)
+	}
+	if cfg.UI.Users[1].Username != "bob" || cfg.UI.Users[2].Username != "carol" {
+		t.Errorf("want bob then carol after alice, got %+v", cfg.UI.Users)
+	}
+	if err := config.ValidateUIConfig(&config.UIConfig{Enabled: true, Port: 8081, SecretKey: "s", Users: cfg.UI.Users}); err != nil {
+		t.Errorf("merged users should not be reported as duplicates: %v", err)
+	}
+}
+
+func TestLoadServerConfig_UIListsCombinedAndTLSReplaced(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "00-base.yaml", `
+ui:
+  enabled: true
+  allowed_origins: ["https://a.example.com"]
+  trusted_proxies: ["10.0.0.0/8"]
+  tls: {enabled: true, cert_file: /base/cert.pem, key_file: /base/key.pem, ca_bundle_file: /base/ca.pem}
+`)
+	writeFile(t, dir, "10-override.yaml", `
+ui:
+  enabled: false
+  allowed_origins: ["https://b.example.com"]
+  trusted_proxies: ["192.168.0.0/16"]
+  tls: {enabled: true, cert_file: /new/cert.pem, key_file: /new/key.pem}
+`)
+
+	cfg, err := config.LoadServerConfig(dir)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !cfg.UI.Enabled {
+		t.Error("ui.enabled: true in an earlier file should stick")
+	}
+	if len(cfg.UI.AllowedOrigins) != 2 || len(cfg.UI.TrustedProxies) != 2 {
+		t.Errorf("lists should be combined, got origins %v proxies %v", cfg.UI.AllowedOrigins, cfg.UI.TrustedProxies)
+	}
+	if cfg.UI.TLS.CertFile != "/new/cert.pem" || cfg.UI.TLS.CABundleFile != "" {
+		t.Errorf("ui.tls should be replaced as a whole by the later file, got %+v", cfg.UI.TLS)
+	}
+}
+
 func TestLoadServerConfig_TwinsAppended(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, dir, "a-twins.yaml", `

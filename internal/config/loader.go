@@ -183,8 +183,52 @@ func mergeServerConfig(dst, src *ServerConfig) {
 	if src.Server.HeartbeatTimeout != 0 {
 		dst.Server.HeartbeatTimeout = src.Server.HeartbeatTimeout
 	}
+	mergeUIConfig(&dst.UI, &src.UI)
 	dst.Twins = append(dst.Twins, src.Twins...)
 	dst.Listeners = append(dst.Listeners, src.Listeners...)
+}
+
+// mergeUIConfig merges the ui: section of src into dst with the same rules as
+// the rest of the server config: values set in a later file replace earlier
+// ones, enabled: true sticks, lists are combined, and a tls block replaces the
+// earlier one as a whole. Users are matched by username, ignoring case: a later
+// file that defines a user again replaces the earlier entry.
+func mergeUIConfig(dst, src *UIConfig) {
+	if src.Enabled {
+		dst.Enabled = true
+	}
+	if src.Address != "" {
+		dst.Address = src.Address
+	}
+	if src.Port != 0 {
+		dst.Port = src.Port
+	}
+	if src.SecretKey != "" {
+		dst.SecretKey = src.SecretKey
+	}
+	if src.TokenTTL != 0 {
+		dst.TokenTTL = src.TokenTTL
+	}
+	for _, u := range src.Users {
+		dst.Users = mergeUIUser(dst.Users, u)
+	}
+	dst.AllowedOrigins = append(dst.AllowedOrigins, src.AllowedOrigins...)
+	dst.TrustedProxies = append(dst.TrustedProxies, src.TrustedProxies...)
+	if src.TLS != (UITLSConfig{}) {
+		dst.TLS = src.TLS
+	}
+}
+
+// mergeUIUser replaces the user in users with the same username, ignoring
+// case, or appends u when there is none.
+func mergeUIUser(users []UIUser, u UIUser) []UIUser {
+	for i := range users {
+		if strings.EqualFold(users[i].Username, u.Username) {
+			users[i] = u
+			return users
+		}
+	}
+	return append(users, u)
 }
 
 // mergeAgentConfig merges src into dst.
