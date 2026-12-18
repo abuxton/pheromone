@@ -38,4 +38,5 @@ ADR: <!-- e.g. ADR-008 -->
 - [ ] Code follows project conventions
 - [ ] Self-review completed
 - [ ] ADR created/updated for architectural changes
+- [ ] Runtime architecture diagram (`docs/architecture/`) updated if runtime wiring changed
 - [ ] Documentation updated if needed

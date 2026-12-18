@@ -20,6 +20,7 @@ Agent operating guide for `pheromone`. Keep this file concise, executable, and p
 | Work tracking | Until (`untl ticket list`) | Tickets, Plans, Jobs; stored in this Git repo |
 | Roadmap (history) | `.specify/memory/plan-004-roadmap.md` | Milestones M0–M3 before the move to Until |
 | ADR index | `docs/adr/INDEX.md` | Architecture decisions and rationale |
+| Runtime architecture | `docs/architecture/` | Archify diagram of what runs on `main`; source is `runtime.architecture.json` |
 | Constitution | `.specify/memory/constitution.md` | Non-negotiable project principles |
 | Core Go code | `internal/` | Main implementation |
 | Entrypoints | `cmd/` | Binaries (`pheromone-agent`, `pheromone-server`, `pheromone-ctl`) |
@@ -79,6 +80,7 @@ Placeholder-only skills (do not use as authoritative guidance):
 3. Keep the Until Plan and Job handoff notes synchronized with implementation.
 4. Update tests and docs in the same change set.
 5. Write all temporary outputs to `./tmp` and keep them deterministic.
+6. Keep `docs/architecture/` current: a PR that changes runtime wiring (listeners, ports, connections, stores or buses the server uses, TLS and identity) updates the diagram source, regenerates `runtime.html` and `runtime.svg`, and moves the item out of "In progress" in `docs/architecture/README.md`.
 
 ## Branching And Commits
 

@@ -22,6 +22,26 @@ component links to the source lines it was drawn from.
 no runtime caller yet. Compose starts etcd and NATS (and Postgres with the `postgres`
 profile), but the server does not connect to them, so they are not drawn as live parts.
 
+## In progress, not drawn yet
+
+The diagram shows only what runs on `main`. Work that will change it once it merges:
+
+- **Agent enrolment with join tokens** (FEAT-8, follows ADR-014): the server will accept
+  an agent's certificate signing request and sign it, so agents no longer need
+  pre-generated certificates from the dev CA (pre-generated certificates stay supported).
+- **PostgreSQL persistence** (FEAT-2, [#134](https://github.com/abuxton/pheromone/issues/134),
+  [ADR-016](../adr/adr-016-stateless-server-dataplane.md)): server state moves from the
+  in-memory maps into Postgres.
+- **The other gRPC services** ([#133](https://github.com/abuxton/pheromone/issues/133)) and the
+  agent reasoning loop ([#135](https://github.com/abuxton/pheromone/issues/135)).
+
+## Keeping it current
+
+Update the diagram in the same PR as any change to how the binaries connect at runtime:
+a new listener or port, a new connection between components, a store or bus the server
+starts using, or a change to TLS and identity. Move the item out of the list above when
+it lands, and bump `meta.repository.revision` to the commit the diagram describes.
+
 ## Regenerating
 
 `runtime.architecture.json` is the source. Update it, including `meta.repository.revision`

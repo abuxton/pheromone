@@ -45,6 +45,10 @@ The project is in early development. Twenty-plus ADRs are written (see [`docs/ad
 
 Today `pheromone-agent run` registers with the server over gRPC and heartbeats, so a running agent appears in `pheromone-ctl agents list` and turns stale when it stops. It does not yet run the reasoning loop.
 
+[![Pheromone runtime architecture on main](docs/architecture/runtime.svg)](docs/architecture/README.md)
+
+The [runtime architecture diagram](docs/architecture/README.md) shows how the three binaries connect on `main` ([interactive version](docs/architecture/runtime.html), with each component linked to its source).
+
 ## Recent Developments
 
 ### ADR-002 Performance Validation (Tech Spike)
@@ -172,6 +176,20 @@ make vagrant-destroy     # Destroy all VMs
 ```
 
 See [`vagrant/README.md`](vagrant/README.md) for full usage, VM helper commands, and troubleshooting.
+
+## Documentation
+
+| Topic | Link |
+|---|---|
+| Runtime architecture (diagram, what is wired and what is in progress) | [`docs/architecture/`](docs/architecture/README.md) |
+| Architecture decisions | [`docs/adr/INDEX.md`](docs/adr/INDEX.md) |
+| Server and agent configuration | [`docs/configuration.md`](docs/configuration.md) |
+| HTTP API (OpenAPI) | [`docs/api/openapi.yaml`](docs/api/openapi.yaml) |
+| Audit events | [`docs/audit-logging.md`](docs/audit-logging.md) |
+| Structured log events | [`docs/system-logging.md`](docs/system-logging.md) |
+| Benchmarks | [`benchmark/README.md`](benchmark/README.md) |
+| Vagrant test environment | [`vagrant/README.md`](vagrant/README.md) |
+| Contributing | [`CONTRIBUTING.md`](CONTRIBUTING.md) |
 
 ## Inspiration
 This project is named after the pheromone-based communication used by the Aliens from Ridley Scott's franchise. The design embodies principles of decentralized communication, observability, and adaptability.
