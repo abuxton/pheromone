@@ -68,6 +68,7 @@ See `docs/adr/INDEX.md` for the full ADR inventory.
 - [ ] Linting passes (`make lint`)
 - [ ] New features have accompanying unit tests
 - [ ] ADR created/updated for architectural changes
+- [ ] [Runtime architecture diagram](docs/architecture/README.md) updated if runtime wiring changed
 - [ ] PR description references the issue (`Closes #NNN`)
 
 ## Testing
