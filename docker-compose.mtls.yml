@@ -5,7 +5,8 @@
 # which runs `pheromone-server certs init` into ./deploy/certs (git-ignored)
 # and then:
 #
-#   docker compose -f docker-compose.yml -f docker-compose.mtls.yml up -d
+#   PHEROMONE_UID=$(id -u) PHEROMONE_GID=$(id -g) \
+#     docker compose -f docker-compose.yml -f docker-compose.mtls.yml up -d
 #
 # The server requires agent client certificates signed by the dev CA, and
 # pheromone-agent-1 connects as agent-01 (its certificate's Common Name).
@@ -14,6 +15,9 @@
 
 services:
   pheromone-server:
+    # Run as the user who owns the 0600 dev keys (set by make compose-up-mtls;
+    # defaults to the image's nonroot UID 65532).
+    user: "${PHEROMONE_UID:-65532}:${PHEROMONE_GID:-65532}"
     # Only the files each container needs are mounted; the CA key stays on the host.
     volumes:
       - ./deploy/mtls/server.yaml:/etc/pheromone/server/server.yaml:ro
@@ -22,6 +26,7 @@ services:
       - ./deploy/certs/server-key.pem:/etc/pheromone/tls/server-key.pem:ro
 
   pheromone-agent-1:
+    user: "${PHEROMONE_UID:-65532}:${PHEROMONE_GID:-65532}"
     command: ["run"]
     volumes:
       - ./deploy/mtls/agent-01.yaml:/etc/pheromone/agent/agent.yaml:ro

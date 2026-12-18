@@ -136,13 +136,12 @@ compose-up: ## Start core services (etcd, NATS, server, agents, Prometheus, Graf
 .PHONY: compose-certs
 compose-certs: ## Create dev mTLS certificates in deploy/certs (idempotent; dev only)
 	go run ./cmd/pheromone-server certs init --dir deploy/certs --server-name pheromone-server,localhost,127.0.0.1 --agent agent-01
-	@# Keys stay 0600. Docker Desktop bind mounts let the containers (UID 65532)
-	@# read them; on a Linux host run: sudo chown -R 65532 deploy/certs
-	@if [ "$$(uname)" = "Linux" ]; then echo "NOTE: the containers run as UID 65532 and keys are 0600; run: sudo chown -R 65532 deploy/certs"; fi
+	@# Keys stay 0600 and owned by you; compose-up-mtls runs the containers as
+	@# your UID/GID so they can read them on Linux hosts too.
 
 .PHONY: compose-up-mtls
 compose-up-mtls: compose-certs ## Start core services with mutual TLS on the gRPC control plane (ADR-014)
-	docker compose -f docker-compose.yml -f docker-compose.mtls.yml up -d
+	PHEROMONE_UID=$$(id -u) PHEROMONE_GID=$$(id -g) docker compose -f docker-compose.yml -f docker-compose.mtls.yml up -d
 
 .PHONY: compose-up-postgres
 compose-up-postgres: ## Start core services + PostgreSQL dataplane (ADR-016)
