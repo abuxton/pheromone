@@ -1,4 +1,17 @@
 <!-- Sync Impact Report
+Version: 2.1.0 → 3.0.0 (MAJOR: workflow redefinition, ADR-024, 2026-12-18)
+Modified principles:
+  - Principle V: ADRs reviewed on and merged into `main`; no `develop` branch
+Replaced sections:
+  - "ADR-Driven Speckit Workflow" → "ADR-Driven Until Workflow" (Ticket → Plan → Jobs → check)
+  - "Branching Strategy (GitFlow Model - MANDATORY)" → "Branching Strategy (Trunk-Based on main)"
+  - "Agent Skills & Capabilities": Until replaces Speckit agents as the workflow tool
+Governance:
+  - ADR and amendment approvals: one maintainer while the project has a single maintainer, two once it has more; 1-week feedback period removed
+Rationale: the repo has never had a `develop` branch and squash-merges to `main`; work is now planned and tracked in Until (ADR-024, #132)
+-->
+
+<!-- Previous Sync Impact Report
 Version: 1.1.0 → 2.0.0 (MAJOR: ADR-driven workflow integration with Speckit alignment)
 Modified principles:
   - Principle II: Added explicit ADR decision contracts and linking
@@ -68,13 +81,13 @@ Development workflow MUST be driven by Git, GitHub CLI, and ADRs with integrated
 **ADR Filing (Decision → Implementation)**:
 - Significant decisions MUST be formalized as ADRs BEFORE feature branch creation
 - ADR created in `./docs/adr/` directory with Nygard template (simple, status-driven)
-- ADR committed to `develop` branch as proposal; team reviews for acceptance
+- ADR proposed in a pull request against `main`; reviewed for acceptance per the Governance approval rule
 - Feature branch MUST reference ADR in branch name and PR description (e.g., `feature/ADR-015-grpc-streams`)
 - Commit squash message MUST include: `ADR-XXX: descriptive change` format
 
 **Git Workflow & GitHub CLI**:
-- Feature branches, code review via pull requests, ADR-based decision tracking (squash-merge default)
-- GitHub CLI (`gh`) is primary interface for PR management, issue tracking, workflow automation
+- Short-lived branches from `main`, code review via pull requests, squash-merge into `main`, ADR-based decision tracking
+- GitHub CLI (`gh`) is the primary interface for PR management and workflow automation; Until (`untl`) is the primary interface for planning and tracking work
 - ADR acceptance MUST precede feature branch creation; PRs enforce this via branch naming patterns
 
 **Pre-Commit Framework**: Enforce formatting, linting, and type checking before local commits
@@ -90,7 +103,7 @@ All contributors MUST install and configure pre-commit hooks locally; CI will en
 
 ## Agent Skills & Capabilities
 
-All Speckit agents integrated into Pheromone development MUST support:
+All coding agents working on Pheromone (driven through Until Jobs) MUST support:
 - **Constitution Compliance**: Verify commits align with architectural principles, language standards, and layering rules
 - **ADR Tracking**: Cross-reference ADRs in PR descriptions and enforce decision consistency
 - **Protocol Contract Management**: Validate gRPC schema changes against version-compatibility rules
@@ -98,63 +111,60 @@ All Speckit agents integrated into Pheromone development MUST support:
 - **Smoke Test Coverage**: Report test coverage and blocking test failures with remediation guidance
 - **Pre-Commit Enforcement**: Guide developers on format/lint issues before submission
 
-Agent interactions MUST use Git and GitHub CLI for all state management (no external state stores in agent decisions).
+Agent interactions MUST use Git, GitHub CLI and Until (which stores Tickets, Plans and Jobs in this Git repository) for all state management (no external state stores in agent decisions).
 
-## ADR-Driven Speckit Workflow
+## ADR-Driven Until Workflow
 
-The Pheromone development process MUST follow a decision-first workflow integrated with Speckit templating:
+*Amended 2026-12-18 (ADR-024): replaces the ADR-Driven Speckit Workflow. Existing `.specify/` plans and specs remain as historical records; new work is planned in Until.*
 
-### Phase 1: Decision (ADR → Plan)
+Pheromone work follows a decision-first workflow, planned and tracked in Until (`untl`). Run `untl brief` for the current instructions; they always match the installed version.
+
+### Phase 1: Decision (ADR)
 1. **Identify Requirement**: Business need or architectural problem surfaces
-2. **Create ADR**: Document decision context, alternatives, and proposed choice in `./docs/adr/adr-NNN-descriptive-name.md`
-   - Use Michael Nygard template (see `.specify/templates/adr-template.md` for Pheromone-specific variant)
+2. **Create ADR** when the change is architecturally significant: `./docs/adr/adr-NNN-descriptive-name.md` (next unused number; see `docs/adr/INDEX.md`)
+   - Use `.specify/templates/adr-template.md`
    - Include: Status=Proposed, Context, Decision, Consequences, follow-up ADRs
-3. **ADR Review**: Team reviews; minimum 2 approvals before Status=Accepted
-4. **Plan Creation**: Speckit `plan` agent uses accepted ADR as input; generates `.specify/memory/plan-NNN.md`
-   - Plan MUST reference ADR number and decision context
-   - Plan articulates acceptance criteria tied to ADR consequences
+3. **ADR Review**: accepted per the Governance approval rule; the ADR's `Status` section and `INDEX.md` are updated together
 
-### Phase 2: Specification (Plan → Spec)
-1. **Specify Feature**: Speckit `specify` agent generates `.specify/memory/spec-NNN.md` from accepted plan
-   - Spec MUST break down architecture decision into implementable features
-   - Spec MUST verify alignment with Layered Twin Architecture (Principle I)
-   - Spec MUST include protocol contract definitions (gRPC/Kafka) if applicable
-2. **Specification Review**: Architecture verification that spec implements ADR intent
+### Phase 2: Plan (Ticket → Plan)
+1. **Ticket**: one Until Ticket per outcome, stating what changes and what done looks like; it references the ADR when one applies
+2. **Plan**: the outcome, the approach and what is out of scope, written as an Until Plan and reviewed by a person before any implementation starts
+3. Plans MUST respect the core principles (layering, protocol contracts, observability, tests)
 
-### Phase 3: Implementation (Spec → Tasks → Code)
-1. **Create Feature Branch**: Named `feature/ADR-NNN-descriptive-name` linked to ADR
-2. **Generate Tasks**: Speckit `tasks` agent creates implementation checklist from spec
-3. **Implement**: Developer follows tasks; commits MUST reference ADR-NNN in message
-4. **Smoke Tests**: CI validates all tests pass (Go/Rust coverage ≥70% new code)
-5. **Observability Check**: Ensure new code includes logging/metrics per Principle II
+### Phase 3: Implementation (Jobs → Code)
+1. **Jobs**: accepting the Plan releases its Jobs; each Job is one agent session, each Task one step a person does
+2. **Branch**: short-lived branch from `main`; commits reference the ADR or issue (`feat(scope): description - ADR-NNN`)
+3. **Smoke Tests**: CI validates all tests pass (coverage ≥70% on new code)
+4. **Observability Check**: new code includes logging/metrics per Principle II
+5. **Handoff**: agents keep Until handoff notes current and ask the responsible person when a decision is theirs
 
-### Phase 4: Review & Merge (Code → Main)
-1. **PR Submission**: Include ADR reference, spec link, test coverage report
-2. **Agent Validation**: Constitutional compliance, ADR consistency, protocol contracts
-3. **Human Review**: Confirm implementation matches spec and ADR intent
-4. **Merge**: Squash-merge to `develop` with commit message `feat/fix: ADR-NNN description`
-5. **Release**: When feature is ready, create `release/vX.Y.Z` branch; ADR becomes part of release notes
+### Phase 4: Check & Merge (Code → main)
+1. **PR Submission**: references the ADR and issue/Ticket, with test evidence
+2. **Agent Check**: Until's agent checks compare the change with the accepted Plan and look for bugs; findings are fixed or explicitly left in by the person
+3. **Human Review**: confirms the change matches the Plan and ADR intent
+4. **Merge**: squash-merge into `main` after required checks pass
+5. **Release**: tag from `main`; ADRs become part of release notes
 
 ### Post-Decision Learning (ADR Lifecycle)
 - **1-Month Review**: Team reviews ADR against actual implementation; append dated notes if consequences differ
 - **Supersession**: If new ADR replaces prior decision, link via "Superseded by ADR-XXX" comment
 - **Metrics Tracking**: Correlate ADR decisions with observability data; feed learnings into future decisions
 
-**Rationale**: ADR-first workflow ensures architecture decisions are explicit, reviewable, and traceable through implementation and operations. Speckit templates operationalize ADR intent into executable tasks.
+**Rationale**: ADRs keep architecture decisions explicit and traceable; Until keeps the person's attention on Plans and decisions rather than diffs, and records the work next to the code in Git.
 
 ## Development Workflow
 
 ### Code Review & Merge Process
-1. Feature branch created from `develop` linked to accepted ADR (branch name: `feature/ADR-NNN-description`)
+1. Branch created from `main` for an Until Job or issue (e.g. `feature/ADR-NNN-description`, `bugfix/issue-NNN-description`, `docs/description`)
 2. Developer implements feature with full pre-commit hook execution locally
 3. PR submitted with:
    - ADR reference (link to `./docs/adr/adr-NNN-*.md`)
-   - Spec reference (link to `.specify/memory/spec-NNN.md` if generated)
+   - Until Ticket/Job reference, and the issue it closes
    - Test coverage report showing ≥70% coverage on new code
    - Summary of how implementation aligns with ADR decision and consequences
 4. Agents validate constitutional compliance, protocol contracts, and observability instrumentation
 5. Human review confirms architectural alignment with digital twin layers and ADR intent
-6. Upon approval, squash-merge to `develop` with conventional commit message: `feat/fix: ADR-NNN descriptive message`
+6. Upon approval and passing required checks, squash-merge into `main` with a conventional commit message: `feat/fix(scope): description - ADR-NNN`
 
 ### Breaking Changes & Versioning
 - **Semantic Versioning**: MAJOR.MINOR.PATCH applied to all deliverables
@@ -164,42 +174,18 @@ The Pheromone development process MUST follow a decision-first workflow integrat
 - **Protocol Versioning**: gRPC services MUST include version number in package (`pheromone.v1`, etc.)
 - **ADR for Significant Changes**: Any MAJOR version bump MUST include ratified ADR
 
-### Branching Strategy (GitFlow Model - MANDATORY)
-The project MUST follow GitFlow branching model strictly:
+### Branching Strategy (Trunk-Based on main)
+*Amended 2026-12-18 (ADR-024): replaces the mandatory GitFlow model; the repository never had a `develop` branch.*
 
-- **`main`**: Production branch, always stable and deployable
-  - Only receives commits via release or hotfix merges
-  - Tagged with semantic version on every release
-  - All commits MUST pass full CI/CD test suite before merge
-
-- **`develop`**: Integration and staging branch
-  - Base branch for all feature development
-  - Always in deployable state; candidate for next release
-  - Receives feature, bugfix, and release branch merges only
-
-- **`feature/*`**: Individual feature or bugfix branches
-  - Named format: `feature/ADR-XXX-descriptive-name` or `bugfix/issue-XXX-descriptive-name`
-  - Branched from: `develop`
-  - Merge back to: `develop` via PR with smoke tests passing
-  - Must include ADR or issue reference in branch name
-
-- **`release/*`**: Release preparation branches
-  - Named format: `release/vX.Y.Z`
-  - Branched from: `develop`
-  - Merge to: both `main` AND `develop` after release
-  - Used for final testing, version bumping, release notes preparation
-  - No new features allowed; bug fixes only
-
-- **`hotfix/*`**: Emergency production fixes
-  - Named format: `hotfix/vX.Y.Z-issue-XXX`
-  - Branched from: `main`
-  - Merge to: both `main` AND `develop` immediately after fix
-  - MUST include version bump and inline ADR rationale
-  - Bypass normal review process in emergencies (but document post-facto)
+- **`main`**: the only long-lived branch; always buildable and protected by repository rulesets (PR required, squash-only, linear history, required checks)
+- **Work branches**: short-lived, branched from and squash-merged into `main` via PR
+  - Named `feature/ADR-NNN-*`, `bugfix/issue-NNN-*`, `chore/issue-NNN-*` or `docs/*`; agent branches MAY use their tool's prefix (e.g. `claude/*`) when the PR references the ADR, issue or Until Ticket
+- **Releases**: tagged from `main` (e.g. `pheromone-ctl/vX.Y.Z`, as `release-pheromone-ctl.yml` does); no `release/*` branches
+- **Hotfixes**: an ordinary PR to `main`, followed by a new tag
 
 **Enforcement**:
-- GitHub branch protection rules MUST enforce GitFlow naming conventions
-- Commits directly to `main` or `develop` are FORBIDDEN (except automated merge commits from PR)
+- Repository rulesets protect `main` and release tags
+- Direct commits to `main` are FORBIDDEN; all changes arrive by PR
 - All merges MUST be squash-merge with conventional commit messages
 
 ## Quality Assurance & Testing Standards
@@ -258,7 +244,7 @@ This constitution supersedes all informal practices, Slack discussions, and prio
 ### Amendment Procedure
 1. **Issue a Proposal**: GitHub issue proposes amendment with rationale and impact analysis
 2. **Create ADR**: Formal ADR captures decision context, alternatives, and decision (file: `adr-NNN-amend-constitution.md`)
-3. **Review**: Minimum 2 maintainer approvals required; 1-week community feedback period minimum
+3. **Review**: one maintainer approval while the project has a single maintainer; two maintainer approvals once it has two or more (amended 2026-12-18, ADR-024)
 4. **Version Bump**: MAJOR for principle removals/redefinitions, MINOR for principle additions/expansions, PATCH for editorial changes
 5. **ADR Acceptance**: Constitution amendment becomes effective only after ADR Status=Accepted
 6. **Enforcement**: Amended constitution MUST be distributed to all contributors; CI/CD updated to enforce new rules
@@ -273,12 +259,11 @@ This constitution supersedes all informal practices, Slack discussions, and prio
 After constitutional amendments, these files MUST be reviewed for consistency:
 - `./docs/adr/README.md`: Reference document on ADR filing procedures (already complete; maintainer for ADR standards)
 - `.specify/templates/adr-template.md`: Pheromone-specific ADR template with decision/consequence guidance (CREATE if missing)
-- `.specify/templates/plan-template.md`: Verify planning guidance includes ADR reference section
-- `.specify/templates/spec-template.md`: Verify spec template references corresponding ADR and decision rationale
-- `.specify/templates/tasks-template.md`: Verify task categorization includes observability, versioning, testing discipline aligned to ADR
+- `AGENTS.md`, `.github/copilot-instructions.md`, `CONTRIBUTING.md`: Verify workflow, branching and approval rules match
+- Until Ticket Types (`untl ticket type list`): Verify planning and check steps still reflect these principles
 - `.github/workflows/`: Verify CI smoke test and pre-commit enforcement configs match testing standards
 - `README.md`: Verify contribution guidelines link to current constitution version and ADR filing procedures
 
 ---
 
-**Version**: 2.1.0 | **Ratified**: 2026-02-18 | **Last Amended**: 2026-02-20
+**Version**: 3.0.0 | **Ratified**: 2026-02-18 | **Last Amended**: 2026-12-18 (ADR-024)

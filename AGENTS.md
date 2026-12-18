@@ -17,37 +17,31 @@ Agent operating guide for `pheromone`. Keep this file concise, executable, and p
 
 | Area | Path | Notes |
 |------|------|-------|
-| Roadmap | `.specify/memory/plan-004-roadmap.md` | Milestones M0–M3, sequencing, dependencies, decisions |
+| Work tracking | Until (`untl ticket list`) | Tickets, Plans, Jobs; stored in this Git repo |
+| Roadmap (history) | `.specify/memory/plan-004-roadmap.md` | Milestones M0–M3 before the move to Until |
 | ADR index | `docs/adr/INDEX.md` | Architecture decisions and rationale |
 | Constitution | `.specify/memory/constitution.md` | Non-negotiable project principles |
 | Core Go code | `internal/` | Main implementation |
 | Entrypoints | `cmd/` | Binaries (`pheromone-agent`, `pheromone-server`, `pheromone-ctl`) |
-| Speckit agents | `.github/agents/` | Feature lifecycle agent prompts |
+| Speckit agents (historical) | `.github/agents/` | Superseded by Until (ADR-024) |
 | Local skills | `skills/` | Reusable implementation guidance |
 | Temp workspace | `tmp/` | Required scratch/output location (git-ignored) |
 
-## Speckit Agent Routing (`.github/agents`)
+## Work Tracking: Until (`untl`)
 
-| Stage | Agent | Use For | Key Output |
-|------|-------|---------|------------|
-| Specify | `speckit.specify` | Create/update feature specification | `spec.md` |
-| Clarify | `speckit.clarify` | Resolve ambiguity in active spec | Clarified `spec.md` |
-| Plan | `speckit.plan` | Technical planning and design artifacts | `plan.md`, design docs |
-| Tasks | `speckit.tasks` | Dependency-ordered implementation tasks | `tasks.md` |
-| Analyze | `speckit.analyze` | Read-only cross-artifact consistency check | Analysis report |
-| Implement | `speckit.implement` | Execute planned implementation tasks | Code and updated task state |
-| Checklist | `speckit.checklist` | Requirement-quality checklists | Checklist docs |
-| Constitution | `speckit.constitution` | Update constitution and template alignment | Updated constitution |
-| Tasks to issues | `speckit.taskstoissues` | Convert tasks into GitHub issues | GitHub issues |
+Planning and tracking use Until (constitution v3.0.0, ADR-024). Run `untl brief` first and follow it; it matches the installed version.
 
-Preferred lifecycle:
+| Need | Command |
+|------|---------|
+| Instructions for Tickets, Tasks, Jobs | `untl brief` |
+| Plan new work with the maintainer | `untl brief --planning` |
+| Brief for one Job | `untl brief JOB` |
+| Jobs an agent can claim | `untl job ready` |
+| What waits on the maintainer | `untl dashboard --json` |
 
-1. `speckit.specify`
-2. `speckit.clarify`
-3. `speckit.plan`
-4. `speckit.tasks`
-5. `speckit.analyze`
-6. `speckit.implement`
+Flow: ADR (when architecturally significant) → Ticket (outcome, done criteria) → Plan reviewed by the maintainer → Jobs/Tasks → agent check against the Plan → PR → squash-merge into `main`. Only the maintainer accepts Plans and approves reviews.
+
+Speckit agents in `.github/agents/` and `.specify/memory/` plans/specs are historical; don't start new work with them.
 
 ## Skill Routing (`skills/`)
 
@@ -82,7 +76,7 @@ Placeholder-only skills (do not use as authoritative guidance):
 
 1. Map relevant code/docs before edits (`context-map` preferred for broad changes).
 2. Create or update ADRs before implementing material architecture or contract changes.
-3. Keep spec/plan/tasks synchronized with implementation for larger changes.
+3. Keep the Until Plan and Job handoff notes synchronized with implementation.
 4. Update tests and docs in the same change set.
 5. Write all temporary outputs to `./tmp` and keep them deterministic.
 
@@ -90,13 +84,15 @@ Placeholder-only skills (do not use as authoritative guidance):
 
 | Topic | Convention |
 |-------|------------|
+| Base branch | `main` only; short-lived branches squash-merged by PR (no `develop`) |
 | Feature branch | `feature/ADR-NNN-descriptive-name` |
 | Bugfix branch | `bugfix/issue-NNN-description` |
 | Commit format | `feat(scope): description - ADR-NNN` |
 
 ## Primary References
 
-- `./.specify/memory/plan-004-roadmap.md` (current delivery plan; GitHub milestones M0–M3)
+- `untl brief` (current work: Until Tickets, Plans and Jobs)
+- `./.specify/memory/plan-004-roadmap.md` (historical delivery plan, M0–M3)
 - `./.specify/memory/constitution.md`
 - `./docs/adr/INDEX.md`
 - `./summary.md`
