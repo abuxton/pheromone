@@ -3,8 +3,6 @@
 # Install: pre-commit install
 # Run manually: pre-commit run --all-files
 # Update hooks: pre-commit autoupdate
-# .specify/scripts is vendored from Speckit; keep it identical to upstream.
-exclude: ^\.specify/scripts/
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks

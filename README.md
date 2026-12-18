@@ -27,7 +27,7 @@ Pheromone is a distributed digital-twin platform inspired by the pheromone-based
 1. Develop a modular and scalable system for managing servers and workloads using digital twins driven by agentic AI agents on each instance.
 2. Leverage open standards and frameworks to enable platform-agnostic implementation.
 3. Explore cutting-edge technologies, including AI reasoning frameworks, lightweight protocols, distributed key-value stores, and advanced configuration management solutions.
-4. Enable efficient tracking and management of architectural decisions through tools like Speckit.
+4. Enable efficient tracking and management of architectural decisions through ADRs and Until.
 
 ## Current Status
 The project is in early development. Twenty-plus ADRs are written (see [`docs/adr/INDEX.md`](docs/adr/INDEX.md)) and most building blocks exist as Go packages, but several are not yet wired into the running binaries:

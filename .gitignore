@@ -1,7 +1,15 @@
 # Speckit and development artifacts
 .speckit/
-# .claude/
-# .cursor/
+# Speckit tooling was removed (Until replaced it, ADR-024); .specify/memory/ stays as history
+/.specify/scripts/
+/.specify/templates/
+/speckit.yml
+/.github/prompts/speckit.*
+/.github/agents/speckit.*
+# Locally installed agent skills (npx skills) and personal agent settings
+skills-lock.json
+.claude/settings.local.json
+.foundations/
 
 # Allow root Makefile (our build file)
 !Makefile
@@ -80,7 +88,6 @@ CMakeCache.txt
 CMakeFiles
 CMakeScripts
 Testing
-Makefile
 cmake_install.cmake
 install_manifest.txt
 compile_commands.json

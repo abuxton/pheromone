@@ -229,9 +229,7 @@ Before ADR Acceptance, run these validation spikes:
 
 ## Required GitHub Issues
 
-All GitHub issues required to process ADR material and unblock development are tracked in:
-
-> **[`docs/REQUIRED-ISSUES.md`](../REQUIRED-ISSUES.md)**
+Snapshot from February 2026. Live work is tracked in [GitHub issues](https://github.com/abuxton/pheromone/issues) and Until (`untl ticket list`).
 
 | Issue | Type | ADR | Effort |
 |-------|------|-----|--------|
@@ -295,7 +293,6 @@ All GitHub issues required to process ADR material and unblock development are t
 - **Quality Checklist**: `.specify/memory/checklists/spec-001-quality.md`
 - **Constitution**: `.specify/memory/constitution.md` (v3.0.0, ADR-024)
 - **ADR Framework**: `docs/adr/README.md`
-- **Required Issues**: `docs/REQUIRED-ISSUES.md`
 
 ---
 

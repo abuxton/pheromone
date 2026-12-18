@@ -55,7 +55,7 @@ Examples:
 
 Material architecture changes MUST be documented in an ADR before implementation:
 
-1. Copy `.specify/templates/adr-template.md` to `docs/adr/adr-NNN-short-name.md` using the next unused number (check `docs/adr/INDEX.md` — numbers must be unique)
+1. Copy `docs/adr/TEMPLATE.md` to `docs/adr/adr-NNN-short-name.md` using the next unused number (check `docs/adr/INDEX.md` — numbers must be unique)
 2. Document: Context → Decision → Rationale → Consequences
 3. Status: `Proposed` → `Accepted` (after spike/validation) → `Deprecated`. Acceptance needs one maintainer approval while the project has a single maintainer, two once it has more (constitution v3.0.0, ADR-024)
 4. Reference the ADR in your commit messages and PR description
