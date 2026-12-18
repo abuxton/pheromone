@@ -29,7 +29,7 @@
 | **018** | Observability Stack — Prometheus, OpenTelemetry, Grafana | ✅ Accepted | Phase 1 (MVP) | `/metrics` endpoint; 6 key metrics; Prometheus + Grafana in docker-compose; isolated registry design | ADR-003,005,014,017 |
 | **019** | Agent & AI Observability — Reasoning Traces, Twin Diff, Action Audit | ✅ Accepted | Phase 1 (MVP) | `ReasonerTrace` struct; `TraceStore` ring buffer; `/agents/{id}/traces` + `/twins/{id}/diff` REST endpoints; UI trace viewer panel | ADR-007,008,017,018 |
 | **020** | OpenSWE Pattern Evaluation — SWE/DevOps Expert Agent Skills | ✅ Accepted | Phase 2 (AI Reasoning) | OpenSWE patterns adopted (sandbox isolation, tool curation, context engineering, subagent orchestration, GitOps PR, middleware safety nets); Python/LangGraph runtime not adopted; 6 new Go skills + middleware enhancements | ADR-007,006,011,017,018,019 |
-| **021** | Port Assignment for Pheromone Communication (formerly ADR-011) | ✅ Accepted | Phase 1 (MVP) | 4426 gRPC control, 4427 gRPC telemetry, 443/80 REST | ADR-003; re-review [#130](https://github.com/abuxton/pheromone/issues/130) |
+| **021** | Port Assignment for Pheromone Communication (formerly ADR-011) | ✅ Accepted | Phase 1 (MVP) | 4426 gRPC control, 4427 gRPC telemetry, 443/80 REST (8081 in dev; amended 2026-12-18, #130) | ADR-003 |
 | **022** | Envoy Proxy Evaluation — Monitoring, Observability, and Service Mesh Integration (formerly ADR-014) | ⏳ Proposed | Phase 1 (Spike) | Server-side ingress recommended (Phase 1); per-agent sidecar and xDS control plane deferred to Phase 2 | ADR-002,003,005,010,012 |
 | **023** | OvermindTech CLI & Source-Template Assessment (formerly ADR-001) | ⏳ Proposed | Phase 0 (Spike) | Evaluate OvermindTech CLI/Source-Template for dev workflow | #52 |
 | **024** | Amend the Constitution — Trunk-Based Branching and the Until Workflow | ✅ Accepted | Governance | Constitution v3.0.0: branches from and squash-merged into `main`; Until replaces Speckit; one approval while single maintainer | [#132](https://github.com/abuxton/pheromone/issues/132) |
@@ -58,7 +58,7 @@
 ### Layer 3: Telemetry & Extensibility (ADR-005, 006, 011)
 - ✅ ADR-005: How metrics flow to observability tools (NATS/Kafka)
 - ✅ ADR-006: How developers extend platform (agent scaffold)
-- ✅ ADR-021 (Port Assignment): 4426/4427 gRPC, 443/80 REST — implementation defaults differ, see #130
+- ✅ ADR-021 (Port Assignment): 4426/4427 gRPC, 443/80 REST via TLS/ingress in front of 8081 (amended 2026-12-18, #130)
 - ✅ ADR-011: Post-action hooks — Notification Skill + server-side hook service; webhooks, package delivery, direct end-user notification
 
 ### Layer 4: Security & Identity (ADR-014, ADR-015)

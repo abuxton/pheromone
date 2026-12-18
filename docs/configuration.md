@@ -101,7 +101,7 @@ Validation checks include:
 ```yaml
 server:
   address: "0.0.0.0"        # Network interface to bind (default: 0.0.0.0)
-  port: 50051                # gRPC listen port (default: 50051)
+  port: 4426                 # gRPC listen port (default: 4426, ADR-021)
   config_path: /etc/pheromone/server  # Config directory (informational)
   log_level: info            # debug | info | warn | error (default: info)
   tls_cert_file: ""          # Path to TLS certificate (optional)
@@ -131,7 +131,7 @@ listeners:
 | Field               | Type     | Default                     | Description                                       |
 |---------------------|----------|-----------------------------|---------------------------------------------------|
 | `address`           | string   | `"0.0.0.0"`                 | Network interface for the gRPC server             |
-| `port`              | integer  | `50051`                     | TCP port for the gRPC server                      |
+| `port`              | integer  | `4426`                      | TCP port for the gRPC server                      |
 | `config_path`       | string   | `/etc/pheromone/server`     | Config directory path (informational)             |
 | `log_level`         | string   | `"info"`                    | `debug`, `info`, `warn`, or `error`               |
 | `tls_cert_file`     | string   | `""`                        | TLS certificate file (requires `tls_key_file`)    |
@@ -191,7 +191,7 @@ Only the proxies you list are trusted. The client address is the rightmost `X-Fo
 agent:
   id: agent-01               # Unique agent identifier (auto-generated if empty)
   name: my-agent             # Human-readable label
-  server_addr: "localhost:50051"  # Pheromone server gRPC address (required)
+  server_addr: "localhost:4426"   # Pheromone server gRPC address (required)
   config_path: /etc/pheromone/agent  # Config directory (informational)
   log_level: info            # debug | info | warn | error (default: info)
   tick_interval: 5s          # Reasoning loop cadence (default: 5s)

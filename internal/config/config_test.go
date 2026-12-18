@@ -19,8 +19,8 @@ func TestLoadServerConfig_EmptyDir(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	// Defaults must be applied even with no config files.
-	if cfg.Server.Port != 50051 {
-		t.Errorf("expected default port 50051, got %d", cfg.Server.Port)
+	if cfg.Server.Port != 4426 {
+		t.Errorf("expected default port 4426, got %d", cfg.Server.Port)
 	}
 	if cfg.Server.Address != "0.0.0.0" {
 		t.Errorf("expected default address 0.0.0.0, got %q", cfg.Server.Address)
@@ -197,13 +197,26 @@ func TestLoadAgentConfig_Defaults(t *testing.T) {
 	}
 }
 
+// An explicitly configured port must survive the default change to 4426.
+func TestLoadServerConfig_ExplicitPortKept(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "server.yaml", "server:\n  port: 50051\n")
+	cfg, err := config.LoadServerConfig(dir)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.Server.Port != 50051 {
+		t.Errorf("expected explicit port 50051 to be kept, got %d", cfg.Server.Port)
+	}
+}
+
 func TestLoadAgentConfig_JSON(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, dir, "agent.json", `{
   "agent": {
     "id": "agent-001",
     "name": "test-agent",
-    "server_addr": "grpc.internal:50051",
+    "server_addr": "grpc.internal:4426",
     "log_level": "debug"
   }
 }`)
@@ -214,8 +227,8 @@ func TestLoadAgentConfig_JSON(t *testing.T) {
 	if cfg.Agent.ID != "agent-001" {
 		t.Errorf("expected agent-001, got %q", cfg.Agent.ID)
 	}
-	if cfg.Agent.ServerAddr != "grpc.internal:50051" {
-		t.Errorf("expected grpc.internal:50051, got %q", cfg.Agent.ServerAddr)
+	if cfg.Agent.ServerAddr != "grpc.internal:4426" {
+		t.Errorf("expected grpc.internal:4426, got %q", cfg.Agent.ServerAddr)
 	}
 }
 
@@ -225,7 +238,7 @@ func TestLoadAgentConfig_YAML(t *testing.T) {
 agent:
   id: agent-yaml
   name: yaml-agent
-  server_addr: "localhost:50051"
+  server_addr: "localhost:4426"
   log_level: info
 `)
 	cfg, err := config.LoadAgentConfig(dir)
@@ -283,8 +296,8 @@ func TestGenerateServerConfig_JSON(t *testing.T) {
 	if err != nil {
 		t.Fatalf("generated config not loadable: %v", err)
 	}
-	if cfg.Server.Port == 0 {
-		t.Error("loaded config has zero port")
+	if cfg.Server.Port != 4426 {
+		t.Errorf("generated server config: expected port 4426 (ADR-021), got %d", cfg.Server.Port)
 	}
 }
 
@@ -307,8 +320,8 @@ func TestGenerateServerConfig_YAML(t *testing.T) {
 	if err != nil {
 		t.Fatalf("generated YAML config not loadable: %v", err)
 	}
-	if cfg.Server.Port == 0 {
-		t.Error("loaded YAML config has zero port")
+	if cfg.Server.Port != 4426 {
+		t.Errorf("generated YAML server config: expected port 4426 (ADR-021), got %d", cfg.Server.Port)
 	}
 }
 
@@ -330,6 +343,9 @@ func TestGenerateAgentConfig_JSON(t *testing.T) {
 	if cfg.Agent.Name == "" {
 		t.Error("expected non-empty agent name in generated config")
 	}
+	if cfg.Agent.ServerAddr != "localhost:4426" {
+		t.Errorf("generated agent config: expected server_addr localhost:4426 (ADR-021), got %q", cfg.Agent.ServerAddr)
+	}
 }
 
 func TestGenerateAgentConfig_YAML(t *testing.T) {
@@ -349,6 +365,9 @@ func TestGenerateAgentConfig_YAML(t *testing.T) {
 	}
 	if cfg.Agent.Name == "" {
 		t.Error("expected non-empty agent name in generated YAML config")
+	}
+	if cfg.Agent.ServerAddr != "localhost:4426" {
+		t.Errorf("generated YAML agent config: expected server_addr localhost:4426 (ADR-021), got %q", cfg.Agent.ServerAddr)
 	}
 }
 
@@ -424,7 +443,7 @@ func TestValidateServerConfig_Valid(t *testing.T) {
 	cfg := &config.ServerConfig{
 		Server: config.ServerSettings{
 			Address:  "0.0.0.0",
-			Port:     50051,
+			Port:     4426,
 			LogLevel: "info",
 		},
 		Twins: []config.TwinConfig{
@@ -451,7 +470,7 @@ func TestValidateServerConfig_InvalidPort(t *testing.T) {
 
 func TestValidateServerConfig_InvalidLogLevel(t *testing.T) {
 	cfg := &config.ServerConfig{
-		Server: config.ServerSettings{Port: 50051, LogLevel: "verbose"},
+		Server: config.ServerSettings{Port: 4426, LogLevel: "verbose"},
 	}
 	if err := config.ValidateServerConfig(cfg); err == nil {
 		t.Fatal("expected error for invalid log level")
@@ -460,7 +479,7 @@ func TestValidateServerConfig_InvalidLogLevel(t *testing.T) {
 
 func TestValidateServerConfig_TLSPartial(t *testing.T) {
 	cfg := &config.ServerConfig{
-		Server: config.ServerSettings{Port: 50051, TLSCertFile: "/cert.pem"},
+		Server: config.ServerSettings{Port: 4426, TLSCertFile: "/cert.pem"},
 	}
 	if err := config.ValidateServerConfig(cfg); err == nil {
 		t.Fatal("expected error for TLS with only cert (no key)")
@@ -469,7 +488,7 @@ func TestValidateServerConfig_TLSPartial(t *testing.T) {
 
 func TestValidateServerConfig_DuplicateTwinID(t *testing.T) {
 	cfg := &config.ServerConfig{
-		Server: config.ServerSettings{Port: 50051},
+		Server: config.ServerSettings{Port: 4426},
 		Twins: []config.TwinConfig{
 			{ID: "twin-1", Type: "os"},
 			{ID: "twin-1", Type: "workload"},
@@ -482,7 +501,7 @@ func TestValidateServerConfig_DuplicateTwinID(t *testing.T) {
 
 func TestValidateServerConfig_InvalidTwinType(t *testing.T) {
 	cfg := &config.ServerConfig{
-		Server: config.ServerSettings{Port: 50051},
+		Server: config.ServerSettings{Port: 4426},
 		Twins:  []config.TwinConfig{{ID: "t1", Type: "container"}},
 	}
 	if err := config.ValidateServerConfig(cfg); err == nil {
@@ -492,7 +511,7 @@ func TestValidateServerConfig_InvalidTwinType(t *testing.T) {
 
 func TestValidateServerConfig_InvalidListenerType(t *testing.T) {
 	cfg := &config.ServerConfig{
-		Server:    config.ServerSettings{Port: 50051},
+		Server:    config.ServerSettings{Port: 4426},
 		Listeners: []config.ListenerConfig{{Name: "l", Type: "mqtt", Address: ":1883"}},
 	}
 	if err := config.ValidateServerConfig(cfg); err == nil {
@@ -503,7 +522,7 @@ func TestValidateServerConfig_InvalidListenerType(t *testing.T) {
 func TestValidateAgentConfig_Valid(t *testing.T) {
 	cfg := &config.AgentConfig{
 		Agent: config.AgentSettings{
-			ServerAddr: "localhost:50051",
+			ServerAddr: "localhost:4426",
 			LogLevel:   "info",
 		},
 	}
@@ -522,7 +541,7 @@ func TestValidateAgentConfig_MissingServerAddr(t *testing.T) {
 func TestValidateAgentConfig_InvalidDistributionMode(t *testing.T) {
 	cfg := &config.AgentConfig{
 		Agent: config.AgentSettings{
-			ServerAddr: "localhost:50051",
+			ServerAddr: "localhost:4426",
 			Distribution: config.DistributionSettings{
 				Mode: "ftp",
 			},
@@ -536,7 +555,7 @@ func TestValidateAgentConfig_InvalidDistributionMode(t *testing.T) {
 func TestValidateAgentConfig_RemoteWithoutURL(t *testing.T) {
 	cfg := &config.AgentConfig{
 		Agent: config.AgentSettings{
-			ServerAddr: "localhost:50051",
+			ServerAddr: "localhost:4426",
 			Distribution: config.DistributionSettings{
 				Mode: "remote",
 			},
@@ -550,7 +569,7 @@ func TestValidateAgentConfig_RemoteWithoutURL(t *testing.T) {
 func TestValidateAgentConfig_LocalWithoutDir(t *testing.T) {
 	cfg := &config.AgentConfig{
 		Agent: config.AgentSettings{
-			ServerAddr: "localhost:50051",
+			ServerAddr: "localhost:4426",
 			Distribution: config.DistributionSettings{
 				Mode: "local",
 			},
@@ -563,7 +582,7 @@ func TestValidateAgentConfig_LocalWithoutDir(t *testing.T) {
 
 func TestValidateAgentConfig_DuplicateSkillName(t *testing.T) {
 	cfg := &config.AgentConfig{
-		Agent: config.AgentSettings{ServerAddr: "localhost:50051"},
+		Agent: config.AgentSettings{ServerAddr: "localhost:4426"},
 		Skills: []config.SkillConfig{
 			{Name: "digital-twin"},
 			{Name: "digital-twin"},

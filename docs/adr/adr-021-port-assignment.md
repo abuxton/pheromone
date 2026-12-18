@@ -59,6 +59,14 @@ communication. Without explicit port assignments, each deployment may choose arb
 5. **Not 443/80**: HTTP and HTTPS standard ports are reserved for the REST API (FR-007) to avoid
    conflating gRPC binary protocol with HTTP/1.1 traffic.
 
+## Amendment (2026-12-18)
+
+Re-reviewed under #130 (Until FEAT-1). The decision stands; the code is aligned to it:
+
+- **gRPC control plane, 4426:** the default `server.port` and the generated agent `server_addr` (`localhost:4426`) now use 4426. They previously defaulted to 50051. Config files that set a port explicitly keep it.
+- **gRPC telemetry plane, 4427:** reserved for TelemetryStream. The listener and any config key for it arrive with the gRPC server wiring (#133, Until FEAT-4), as do the `docker-compose.yml` port mappings in the Implementation Notes below.
+- **HTTP API, 8081 in local and dev:** the management HTTP API and UI listen on 8081, a non-privileged port, for local, compose and dev deployments. In production, 443 (and 80 redirecting to 443) is served by TLS termination or an ingress in front of 8081, so the server itself never needs a privileged port.
+
 ## Consequences
 
 ### Positive

@@ -52,7 +52,7 @@ type ServerSettings struct {
 	// Address is the network interface the gRPC server binds to. Default: "0.0.0.0".
 	Address string `json:"address,omitempty" yaml:"address,omitempty"`
 
-	// Port is the TCP port the gRPC server listens on. Default: 50051.
+	// Port is the TCP port the gRPC server listens on. Default: 4426 (ADR-021).
 	Port int `json:"port,omitempty" yaml:"port,omitempty"`
 
 	// ConfigPath is the directory scanned for server configuration files.
@@ -92,7 +92,7 @@ type AgentSettings struct {
 	// Name is a human-readable label for this agent, e.g. "web-server-01".
 	Name string `json:"name,omitempty" yaml:"name,omitempty"`
 
-	// ServerAddr is the gRPC address of the Pheromone server, e.g. "server.internal:50051".
+	// ServerAddr is the gRPC address of the Pheromone server, e.g. "server.internal:4426".
 	ServerAddr string `json:"server_addr,omitempty" yaml:"server_addr,omitempty"`
 
 	// ConfigPath is the directory scanned for agent configuration files.

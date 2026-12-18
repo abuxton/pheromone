@@ -224,7 +224,7 @@ func applyServerDefaults(cfg *ServerConfig) {
 		cfg.Server.Address = "0.0.0.0"
 	}
 	if cfg.Server.Port == 0 {
-		cfg.Server.Port = 50051
+		cfg.Server.Port = 4426 // gRPC control plane (ADR-021)
 	}
 	if cfg.Server.LogLevel == "" {
 		cfg.Server.LogLevel = "info"
