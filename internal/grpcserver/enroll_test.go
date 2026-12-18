@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -27,8 +28,35 @@ import (
 	pbv1 "github.com/abuxton/pheromone/internal/proto/pheromone/v1"
 )
 
+// recordingReporter passes security events to the store and keeps them.
+type recordingReporter struct {
+	*api.Server
+	mu     sync.Mutex
+	events []string // "operation result eventType"
+}
+
+func (r *recordingReporter) RecordSecurityEvent(op, id, remote, result, msg, event string) {
+	r.mu.Lock()
+	r.events = append(r.events, op+" "+result+" "+event)
+	r.mu.Unlock()
+	r.Server.RecordSecurityEvent(op, id, remote, result, msg, event)
+}
+
+func (r *recordingReporter) count(entry string) int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	n := 0
+	for _, e := range r.events {
+		if e == entry {
+			n++
+		}
+	}
+	return n
+}
+
 type enrollEnv struct {
 	store   *api.Server
+	rep     *recordingReporter
 	manager *enroll.Manager
 	addr    string
 	dir     string
@@ -49,9 +77,10 @@ func startEnroll(t *testing.T) *enrollEnv {
 		t.Fatal(err)
 	}
 	store := api.New(config.UIConfig{}, quietLog())
+	rep := &recordingReporter{Server: store}
 	m, err := enroll.NewManager(enroll.Options{
 		CACert: caCert, CAKey: caKey, Tokens: enroll.NewTokens(),
-		Agents: store, Reporter: store, Log: quietLog(),
+		Agents: store, Reporter: rep, Log: quietLog(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -74,7 +103,7 @@ func startEnroll(t *testing.T) *enrollEnv {
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(ctx, lis) }()
 	t.Cleanup(func() { cancel(); <-done })
-	return &enrollEnv{store: store, manager: m, addr: lis.Addr().String(), dir: dir}
+	return &enrollEnv{store: store, rep: rep, manager: m, addr: lis.Addr().String(), dir: dir}
 }
 
 // token creates a join token for agent.
@@ -185,6 +214,12 @@ func TestEnrollRefusals(t *testing.T) {
 	}
 	if !strings.Contains(denials[len(denials)-1].Reason, "online") {
 		t.Errorf("last refusal reason = %q, want the online-agent reason", denials[len(denials)-1].Reason)
+	}
+	if n := e.rep.count("agent.enroll denied agent.enroll_denied"); n != len(cases) {
+		t.Errorf("audited %d refusals as agent.enroll/denied with event agent.enroll_denied, want %d", n, len(cases))
+	}
+	if n := e.rep.count("agent.enroll allowed agent.enrolled"); n != 1 {
+		t.Errorf("audited %d successful enrolments, want 1", n)
 	}
 }
 

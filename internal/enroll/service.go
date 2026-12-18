@@ -51,13 +51,32 @@ type Reporter interface {
 	RecordSecurityEvent(operation, resourceID, remoteAddr, result, message, eventType string)
 }
 
-// BootstrapVerifier checks the credential in an enrolment request. The join
-// token is the first implementation; cloud instance identity (FEAT-9) is the
-// next. Check must not have side effects; Commit uses the credential up after
-// a successful enrolment. Both are called with the Manager's lock held.
+// BootstrapVerifier checks the credential in an enrolment request and returns
+// the agent name it entitles the caller to enrol as. A one-time credential is
+// used up by a successful Verify, whether or not enrolment then succeeds. The
+// join token is the first implementation; cloud instance identity (FEAT-9)
+// plugs in here (Options.Verifier).
 type BootstrapVerifier interface {
-	Check(req *pbv1.EnrollRequest, agentName string, now time.Time) (ref string, err error)
-	Commit(ref string, now time.Time) error
+	Verify(ctx context.Context, req *pbv1.EnrollRequest) (agentName string, err error)
+}
+
+// TokenVerifier is the BootstrapVerifier for one-time join tokens.
+type TokenVerifier struct {
+	Tokens *Tokens
+	Now    func() time.Time
+}
+
+// Verify redeems the request's join token.
+func (v TokenVerifier) Verify(_ context.Context, req *pbv1.EnrollRequest) (string, error) {
+	tok := req.GetJoinToken()
+	if tok == "" {
+		return "", ErrNoCredential
+	}
+	now := time.Now
+	if v.Now != nil {
+		now = v.Now
+	}
+	return v.Tokens.Redeem(tok, now())
 }
 
 // Record is an enrolled agent.
@@ -84,6 +103,8 @@ type Options struct {
 	ServerCA *x509.Certificate // the CA agents use to verify the server
 	CertTTL  time.Duration
 	Tokens   *Tokens
+	// Verifier checks enrolment credentials; nil means join tokens from Tokens.
+	Verifier BootstrapVerifier
 	Agents   AgentLookup
 	Reporter Reporter
 	Log      *slog.Logger
@@ -120,9 +141,13 @@ func NewManager(opts Options) (*Manager, error) {
 	if opts.Log == nil {
 		opts.Log = slog.Default()
 	}
+	verifier := opts.Verifier
+	if verifier == nil {
+		verifier = TokenVerifier{Tokens: opts.Tokens}
+	}
 	return &Manager{
 		opts:     opts,
-		verifier: tokenVerifier{opts.Tokens},
+		verifier: verifier,
 		now:      time.Now,
 		enrolled: map[string]Record{},
 	}, nil
@@ -180,32 +205,33 @@ func (m *Manager) Enroll(ctx context.Context, req *pbv1.EnrollRequest) (*pbv1.En
 		return nil, m.deny(now, name, remote, ErrAgentOnline)
 	}
 
-	m.mu.Lock()
-	ref, err := m.verifier.Check(req, name, now)
-	if err == nil {
-		if _, ok := m.enrolled[name]; ok {
-			err = ErrAlreadyEnrolled
-		}
+	// Refuse an enrolled name before the credential is used up.
+	if m.isEnrolled(name) {
+		return nil, m.deny(now, name, remote, ErrAlreadyEnrolled)
 	}
+	entitled, err := m.verifier.Verify(ctx, req)
 	if err != nil {
-		m.mu.Unlock()
 		return nil, m.deny(now, name, remote, err)
 	}
-	der, err := pki.SignClientCertificate(csr, name, m.opts.CertTTL, m.opts.CACert, m.opts.CAKey, now)
-	if err == nil {
-		err = m.verifier.Commit(ref, now)
+	if entitled != name {
+		return nil, m.deny(now, name, remote, fmt.Errorf("%w (credential is for %q)", ErrTokenMismatch, entitled))
 	}
+	der, err := pki.SignClientCertificate(csr, name, m.opts.CertTTL, m.opts.CACert, m.opts.CAKey, now)
 	if err != nil {
-		m.mu.Unlock()
 		m.opts.Log.Error("enrolment failed", "agent_name", name, "error", err)
 		return nil, status.Error(codes.Internal, "enrolment failed") //nolint:wrapcheck // gRPC status
 	}
 	cert, err := x509.ParseCertificate(der)
 	if err != nil {
-		m.mu.Unlock()
 		return nil, status.Error(codes.Internal, "enrolment failed") //nolint:wrapcheck // gRPC status
 	}
 	fp := pki.Fingerprint(cert)
+	m.mu.Lock()
+	if _, taken := m.enrolled[name]; taken {
+		// Another credential for the same name won the race.
+		m.mu.Unlock()
+		return nil, m.deny(now, name, remote, ErrAlreadyEnrolled)
+	}
 	m.enrolled[name] = Record{AgentName: name, Fingerprint: fp, EnrolledAt: now, ExpiresAt: cert.NotAfter, RemoteAddr: remote}
 	m.mu.Unlock()
 
@@ -236,17 +262,9 @@ func (m *Manager) report(op, name, remote, result, msg, event string) {
 	}
 }
 
-// tokenVerifier checks join tokens.
-type tokenVerifier struct{ tokens *Tokens }
-
-func (v tokenVerifier) Check(req *pbv1.EnrollRequest, name string, now time.Time) (string, error) {
-	tok := req.GetJoinToken()
-	if tok == "" {
-		return "", ErrNoCredential
-	}
-	return v.tokens.check(tok, name, now)
-}
-
-func (v tokenVerifier) Commit(ref string, now time.Time) error {
-	return v.tokens.consume(ref, now)
+func (m *Manager) isEnrolled(name string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	_, ok := m.enrolled[name]
+	return ok
 }
