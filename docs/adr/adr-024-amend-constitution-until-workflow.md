@@ -44,6 +44,7 @@ Amend the constitution to v3.0.0 (MAJOR, as it redefines the mandatory workflow)
 ### Negative Consequences
 - Single-maintainer approval means no second reviewer; Until's Plan review and agent checks partly compensate.
 - `.specify/` documents and the Speckit agents in `.github/agents/` remain in the tree as history and could mislead; AGENTS.md and copilot-instructions mark them as historical.
+  _Update 2026-12-18: the Speckit tooling (agents, prompts, scripts, templates, `speckit.yml`) has been removed; the plans and specs in `.specify/memory/` and `specs/` remain as history._
 
 ## Related Decisions
 

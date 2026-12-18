@@ -28,8 +28,7 @@ Primary languages: **Go 1.26+** (see `go.mod`) (agents, server) and **Rust** (pe
 | Core Go code | `internal/` | Main implementation |
 | Entrypoints | `cmd/` | Binaries (`pheromone-agent`, `pheromone-server`) |
 | Work tracking | Until (`untl brief`) | Tickets, Plans, Jobs in this Git repo |
-| Speckit agents (historical) | `.github/agents/` | Superseded by Until (ADR-024) |
-| Local skills | `skills/` | Reusable implementation guidance |
+| Speckit history | `.specify/memory/`, `specs/` | Plans and specs from before Until (ADR-024); read-only |
 | Temp workspace | `tmp/` | Required scratch/output location |
 
 ## Build, Test, and Lint Commands
@@ -79,17 +78,7 @@ Examples: `feat(agent): add gRPC streaming - ADR-015`, `fix(api): handle nil twi
 2. Plan and track the work in Until: run `untl brief` and follow it (Ticket → reviewed Plan → Jobs → agent check)
 3. Branch from `main`; reference the ADR or issue in the branch name, PR description and squash-commit message; squash-merge into `main`
 
-Speckit agents in `.github/agents/` are historical (superseded by ADR-024); don't start new work with them.
-
-## Skill-Aware Workflow
-
-Use relevant skills from `skills/` to improve implementation quality:
-
-- Go quality skills (`go-*`) when editing Go packages
-- Architecture/spec skills for design and planning work
-- OpenSpec skills for lifecycle operations and artifact management
-
-Key Go skills: `go-development`, `go-style-core`, `go-code-review`, `go-concurrency`, `go-error-handling`, `go-testing`
+Speckit plans and specs in `.specify/memory/` and `specs/` are historical (superseded by ADR-024); don't start new work with them.
 
 ## Code Style and Quality
 
@@ -117,6 +106,5 @@ When new stable patterns are discovered:
 
 - `./.specify/memory/constitution.md` — non-negotiable architectural principles
 - `./docs/adr/INDEX.md` — architecture decision records
-- `./AGENTS.md` — full agent operating contract and skill routing
+- `./AGENTS.md` — full agent operating contract
 - `./summary.md` — project summary and digital twin model
-- `./speckit.yml` — Speckit configuration

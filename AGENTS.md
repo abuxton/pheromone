@@ -24,8 +24,7 @@ Agent operating guide for `pheromone`. Keep this file concise, executable, and p
 | Constitution | `.specify/memory/constitution.md` | Non-negotiable project principles |
 | Core Go code | `internal/` | Main implementation |
 | Entrypoints | `cmd/` | Binaries (`pheromone-agent`, `pheromone-server`, `pheromone-ctl`) |
-| Speckit agents (historical) | `.github/agents/` | Superseded by Until (ADR-024) |
-| Local skills | `skills/` | Reusable implementation guidance |
+| Speckit history | `.specify/memory/`, `specs/` | Plans and specs from before Until (ADR-024); read-only |
 | Temp workspace | `tmp/` | Required scratch/output location (git-ignored) |
 
 ## Work Tracking: Until (`untl`)
@@ -42,25 +41,7 @@ Planning and tracking use Until (constitution v3.0.0, ADR-024). Run `untl brief`
 
 Flow: ADR (when architecturally significant) → Ticket (outcome, done criteria) → Plan reviewed by the maintainer → Jobs/Tasks → agent check against the Plan → PR → squash-merge into `main`. Only the maintainer accepts Plans and approves reviews.
 
-Speckit agents in `.github/agents/` and `.specify/memory/` plans/specs are historical; don't start new work with them.
-
-## Skill Routing (`skills/`)
-
-| Category | Skills |
-|----------|--------|
-| Agent rules | `agent-rules` |
-| Planning and architecture | `context-map`, `architecture-blueprint-generator`, `create-architectural-decision-record`, `create-specification`, `create-technical-spike`, `devops-rollout-plan` |
-| Go development and quality | `go-development`, `go-style-core`, `go-code-review`, `go-concurrency`, `go-context`, `go-control-flow`, `go-data-structures`, `go-defensive`, `go-documentation`, `go-error-handling`, `go-functional-options`, `go-interfaces`, `go-linting`, `go-naming`, `go-packages`, `go-performance`, `go-testing` |
-| OpenSpec workflow | `openspec-new`, `openspec-continue`, `openspec-ff`, `openspec-apply`, `openspec-verify`, `openspec-sync`, `openspec-archive`, `openspec-bulk-archive`, `openspec-config`, `openspec-schema`, `openspec-install`, `openspec-initial`, `openspec-onboard`, `openspec-update`, `openspec-explore` |
-| Documentation and delivery | `create-readme`, `create-agentsmd`, `create-github-action-workflow-specification`, `create-github-pull-request-from-specification`, `create-github-issue-feature-from-specification`, `create-github-issues-feature-from-implementation-plan`, `create-github-issues-for-unmet-specification-requirements`, `create-tldr-page`, `ai-prompt-engineering-safety-review` |
-| Data and enterprise checks | `data-tools`, `enterprise-readiness` |
-| Utility | `gh-cli`, `first-ask`, `skill-creator` |
-| File formats | `docx`, `pdf`, `pptx`, `xlsx` |
-
-Placeholder-only skills (do not use as authoritative guidance):
-
-- `openspec-template`
-- `template-skill`
+Speckit plans and specs in `.specify/memory/` and `specs/` are historical; don't start new work with them.
 
 ## Verified Command Matrix (2026-03-11)
 
@@ -98,4 +79,3 @@ Placeholder-only skills (do not use as authoritative guidance):
 - `./.specify/memory/constitution.md`
 - `./docs/adr/INDEX.md`
 - `./summary.md`
-- `./speckit.yml`
