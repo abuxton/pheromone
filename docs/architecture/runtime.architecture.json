@@ -70,11 +70,6 @@
           "end_line": 233
         },
         {
-          "path": "cmd/pheromone-agent/run.go",
-          "line": 104,
-          "end_line": 125
-        },
-        {
           "path": "internal/agentclient/enroll.go",
           "line": 54,
           "end_line": 118
@@ -97,11 +92,6 @@
           "path": "internal/api/server.go",
           "line": 578,
           "end_line": 613
-        },
-        {
-          "path": "internal/api/middleware.go",
-          "line": 28,
-          "end_line": 63
         },
         {
           "path": "internal/api/enrollment.go",
@@ -157,16 +147,6 @@
           "path": "internal/pki/sign.go",
           "line": 34,
           "end_line": 51
-        },
-        {
-          "path": "cmd/pheromone-server/enrollment.go",
-          "line": 23,
-          "end_line": 86
-        },
-        {
-          "path": "internal/grpcserver/server.go",
-          "line": 110,
-          "end_line": 112
         }
       ]
     },
