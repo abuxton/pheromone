@@ -63,7 +63,8 @@ type Reporter interface {
 
 // BootstrapVerifier checks the credential in an enrolment request and returns
 // the agent name it entitles the caller to enrol as. A one-time credential is
-// used up by a successful Verify, whether or not enrolment then succeeds. The
+// used up by a successful Verify; a credential for another name is refused
+// without being used up. The
 // join token is the first implementation; cloud instance identity (FEAT-9)
 // plugs in here (Options.Verifier).
 type BootstrapVerifier interface {
@@ -86,7 +87,11 @@ func (v TokenVerifier) Verify(_ context.Context, req *pbv1.EnrollRequest) (strin
 	if v.Now != nil {
 		now = v.Now
 	}
-	return v.Tokens.Redeem(tok, now())
+	csr, err := pki.ParseCSR(req.GetCsrDer())
+	if err != nil {
+		return "", fmt.Errorf("%w: %w", ErrBadCSR, err)
+	}
+	return v.Tokens.Redeem(tok, csr.Subject.CommonName, now())
 }
 
 // Record is an enrolled agent.

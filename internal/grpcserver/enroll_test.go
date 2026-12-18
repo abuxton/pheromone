@@ -339,3 +339,16 @@ func mustParsePEM(t *testing.T, s string) *x509.Certificate {
 	}
 	return c
 }
+
+// A token presented by an agent with the wrong name is refused but not used
+// up: the agent it was made for can still enrol with it.
+func TestEnrollWrongNameKeepsToken(t *testing.T) {
+	e := startEnroll(t)
+	tok := e.token(t, "agent-06", time.Hour)
+	if err := e.enroll(t, "agent-05", tok, agentFiles(t)); status.Code(errorsUnwrapStatus(err)) != codes.PermissionDenied {
+		t.Fatalf("wrong name: got %v, want PermissionDenied", err)
+	}
+	if err := e.enroll(t, "agent-06", tok, agentFiles(t)); err != nil {
+		t.Fatalf("right name after a wrong-name attempt: %v", err)
+	}
+}

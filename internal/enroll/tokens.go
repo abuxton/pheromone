@@ -111,10 +111,11 @@ func (t *Tokens) Revoke(id string) bool {
 	return ok
 }
 
-// Redeem checks credential ("<id>.<secret>") and, if the token is usable,
-// marks it used and returns the agent name it was created for. Checking and
-// using up happen under one lock, so a token enrols at most one agent.
-func (t *Tokens) Redeem(credential string, now time.Time) (string, error) {
+// Redeem checks credential ("<id>.<secret>") for agentName and, if the token
+// is usable and was created for that name, marks it used. A token for another
+// name is refused and stays unused. Checking and using up happen under one
+// lock, so a token enrols at most one agent.
+func (t *Tokens) Redeem(credential, agentName string, now time.Time) (string, error) {
 	id, secret, ok := strings.Cut(credential, ".")
 	if !ok || id == "" || secret == "" {
 		return "", ErrTokenInvalid
@@ -136,6 +137,8 @@ func (t *Tokens) Redeem(credential string, now time.Time) (string, error) {
 		return "", ErrTokenUsed
 	case !now.Before(tok.info.ExpiresAt):
 		return "", ErrTokenExpired
+	case tok.info.AgentName != agentName:
+		return "", ErrTokenMismatch
 	}
 	tok.used = true
 	at := now.UTC()
