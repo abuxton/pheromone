@@ -2,7 +2,7 @@
 
 ![Pheromone runtime architecture](runtime.svg)
 
-How the three binaries connect at runtime on `main` (revision `3f4d550`, FEAT-2: PostgreSQL persistence, after FEAT-8 enrolment).
+How the three binaries connect at runtime on `main` (revision `81a1f5b`, FEAT-2: PostgreSQL persistence).
 Open [`runtime.html`](runtime.html) in a browser for the interactive view: each
 component links to the source lines it was drawn from.
 
@@ -19,9 +19,12 @@ component links to the source lines it was drawn from.
   Demo data is loaded only with `--seed-demo` (on in compose) into an empty database.
 - gRPC is plaintext until `server.tls_cert_file`/`tls_key_file` are set, and mutual TLS
   when `server.tls_client_ca_file` is set. `pheromone-server certs` creates a local dev CA.
-- With `server.enrollment` on, the same gRPC port serves the Enrollment service: an agent
-  without a certificate sends a CSR with a one-time join token and gets a certificate
-  signed with the CA key. Tokens and enrolment records are stored in PostgreSQL.
+- Optional agent enrolment (`server.enrollment`, needs mutual TLS): an admin creates a
+  one-time join token for an agent name over the REST API or `pheromone-ctl enroll token
+  create`. An agent with no certificate checks the server CA against the pin in the token,
+  sends a CSR with the token to the `Enrollment` service on `:4426`, and the server signs a
+  90-day client certificate with the CA key. Tokens (secret hashes) and enrolment records
+  are stored in PostgreSQL, which also enforces that a token is used once.
 - Prometheus scrapes `/metrics` and Grafana queries Prometheus (Docker Compose only).
 
 The NATS log handler, `hooks` and `notification` have no runtime caller yet. Compose

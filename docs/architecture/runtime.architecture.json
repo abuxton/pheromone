@@ -9,66 +9,405 @@
     "repository": {
       "url": "https://github.com/abuxton/pheromone.git",
       "provider": "github",
-      "revision": "3f4d550aa8b53cf03dfe9875328441b7de48df3d"
+      "revision": "81a1f5bb2e98688fa9511b22ad8c30b3897acbf5"
     }
   },
-  "layout": { "mode": "auto" },
+  "layout": {
+    "mode": "auto"
+  },
   "components": [
-    { "id": "browser", "type": "external", "label": "Operator browser", "sublabel": "management UI",
-      "sources": [ { "path": "ui/embed.go", "line": 1, "end_line": 10 } ] },
-    { "id": "ctl", "type": "frontend", "label": "pheromone-ctl", "sublabel": "CLI · --server :8081",
-      "sources": [ { "path": "cmd/pheromone-ctl/main.go", "line": 113, "end_line": 131 }, { "path": "cmd/pheromone-ctl/client.go", "line": 59, "end_line": 84 } ] },
-    { "id": "agent", "type": "backend", "label": "pheromone-agent run", "sublabel": "enrol if needed, register, heartbeat",
-      "explanation": "Loads agent config. With a join token and no certificate it enrols first: generates its own key, checks the server CA against the pin in the token and gets a signed certificate. Then dials the server (TLS if agent.tls_ca_cert_file is set, mTLS if a client cert is set), registers with capped exponential backoff and heartbeats every tick interval. Under mTLS the agent ID comes from the certificate.",
-      "sources": [ { "path": "cmd/pheromone-agent/run.go", "line": 106, "end_line": 130 }, { "path": "internal/agentclient/enroll.go", "line": 54, "end_line": 120 }, { "path": "internal/agentclient/client.go", "line": 112, "end_line": 233 } ] },
-    { "id": "http", "type": "backend", "label": "HTTP API + UI", "sublabel": ":8081 · auth, CORS, rate limit",
-      "explanation": "api.Server: middleware chain CORS → request ID → rate limit → size limit → logging → auth, then /api/v1 routes (including join tokens under /api/v1/enrollment/), SSE /api/v1/events, unauthenticated /metrics, and the embedded UI at /.",
-      "sources": [ { "path": "internal/api/server.go", "line": 529, "end_line": 585 }, { "path": "internal/api/server.go", "line": 586, "end_line": 655 }, { "path": "internal/api/middleware.go", "line": 28, "end_line": 63 } ] },
-    { "id": "grpc", "type": "security", "label": "gRPC control plane", "sublabel": ":4426 · AgentRegistry, Enrollment", "tag": "TLS / mTLS optional",
-      "explanation": "Plaintext unless server.tls_cert_file and tls_key_file are set; mutual TLS when tls_client_ca_file is set, in which case an interceptor binds the agent ID to the client certificate identity. With server.enrollment on, the Enrollment service accepts callers without a client certificate.",
-      "sources": [ { "path": "internal/grpcserver/server.go", "line": 66, "end_line": 115 }, { "path": "internal/grpcserver/registry.go", "line": 96, "end_line": 162 }, { "path": "internal/grpcserver/identity.go", "line": 38, "end_line": 54 } ] },
-    { "id": "enroll", "type": "security", "label": "Enrolment", "sublabel": "join tokens · signs agent CSRs",
-      "explanation": "enroll.Manager checks the join token (unused, unexpired, unrevoked, for this name), refuses names that are enrolled or online, signs a client-only certificate with the CA key, and records the enrolment. Tokens (secret hashes) and records are written to PostgreSQL before they take effect.",
-      "sources": [ { "path": "internal/enroll/service.go", "line": 211, "end_line": 326 }, { "path": "internal/enroll/tokens.go", "line": 185, "end_line": 230 }, { "path": "cmd/pheromone-server/enrollment.go", "line": 24, "end_line": 90 } ] },
-    { "id": "state", "type": "database", "label": "In-memory state", "sublabel": "cache · write-through",
+    {
+      "id": "browser",
+      "type": "external",
+      "label": "Operator browser",
+      "sublabel": "management UI",
+      "sources": [
+        {
+          "path": "ui/embed.go",
+          "line": 1,
+          "end_line": 10
+        }
+      ]
+    },
+    {
+      "id": "ctl",
+      "type": "frontend",
+      "label": "pheromone-ctl",
+      "sublabel": "CLI · --server :8081",
+      "sources": [
+        {
+          "path": "cmd/pheromone-ctl/main.go",
+          "line": 118,
+          "end_line": 136
+        },
+        {
+          "path": "cmd/pheromone-ctl/client.go",
+          "line": 59,
+          "end_line": 84
+        },
+        {
+          "path": "cmd/pheromone-ctl/enroll.go",
+          "line": 44,
+          "end_line": 126
+        }
+      ]
+    },
+    {
+      "id": "agent",
+      "type": "backend",
+      "label": "pheromone-agent run",
+      "sublabel": "enrol if needed, register, heartbeat",
+      "explanation": "Loads agent config. With a join token and no certificate yet, it enrols first: generates a key, fetches the server CA and checks it against the pin in the token, sends a CSR plus the token, and writes the signed certificate. Then it dials the server (TLS if agent.tls_ca_cert_file is set, mTLS if a client cert is set), registers with capped exponential backoff and heartbeats every tick interval. Under mTLS the agent ID comes from the certificate.",
+      "sources": [
+        {
+          "path": "cmd/pheromone-agent/run.go",
+          "line": 26,
+          "end_line": 102
+        },
+        {
+          "path": "internal/agentclient/client.go",
+          "line": 112,
+          "end_line": 233
+        },
+        {
+          "path": "internal/agentclient/enroll.go",
+          "line": 54,
+          "end_line": 118
+        }
+      ]
+    },
+    {
+      "id": "http",
+      "type": "backend",
+      "label": "HTTP API + UI",
+      "sublabel": ":8081 · auth, CORS, rate limit",
+      "explanation": "api.Server: middleware chain CORS → request ID → rate limit → size limit → logging → auth, then /api/v1 routes, SSE /api/v1/events, unauthenticated /metrics, and the embedded UI at /. Admins create, list and revoke join tokens under /api/v1/enrollment.",
+      "sources": [
+        {
+          "path": "internal/api/server.go",
+          "line": 529,
+          "end_line": 585
+        },
+        {
+          "path": "internal/api/server.go",
+          "line": 586,
+          "end_line": 655
+        },
+        {
+          "path": "internal/api/middleware.go",
+          "line": 28,
+          "end_line": 63
+        }
+      ]
+    },
+    {
+      "id": "grpc",
+      "type": "security",
+      "label": "gRPC control plane",
+      "sublabel": ":4426 · AgentRegistry",
+      "tag": "TLS / mTLS optional",
+      "explanation": "Plaintext unless server.tls_cert_file and tls_key_file are set; mutual TLS when tls_client_ca_file is set, in which case an interceptor binds the agent ID to the client certificate identity. With enrolment on, a client certificate is verified if given and only the Enrollment RPCs work without one.",
+      "sources": [
+        {
+          "path": "internal/grpcserver/server.go",
+          "line": 66,
+          "end_line": 115
+        },
+        {
+          "path": "internal/grpcserver/registry.go",
+          "line": 96,
+          "end_line": 162
+        },
+        {
+          "path": "internal/grpcserver/identity.go",
+          "line": 38,
+          "end_line": 54
+        }
+      ]
+    },
+    {
+      "id": "enroll",
+      "type": "security",
+      "label": "Enrollment service",
+      "sublabel": ":4426 · GetServerCA, Enroll",
+      "tag": "optional · server.enrollment",
+      "explanation": "Registered on the gRPC listener only when server.enrollment is enabled, which requires mutual TLS. Enroll signs a 90-day client certificate for the CSR's name only with an unused, unexpired, unrevoked join token for that name, and only if the name is not already enrolled or online. Tokens and enrolment records are in memory; refusals are logged and audited. Join tokens (secret hashes) and enrolment records are stored in PostgreSQL; a token is marked used there with a conditional update, so the database enforces single use.",
+      "sources": [
+        {
+          "path": "internal/enroll/service.go",
+          "line": 222,
+          "end_line": 299
+        },
+        {
+          "path": "internal/enroll/tokens.go",
+          "line": 213,
+          "end_line": 277
+        },
+        {
+          "path": "cmd/pheromone-server/enrollment.go",
+          "line": 24,
+          "end_line": 90
+        }
+      ]
+    },
+    {
+      "id": "state",
+      "type": "database",
+      "label": "In-memory state",
+      "sublabel": "cache · write-through",
       "explanation": "Maps held by *api.Server behind a RWMutex. Loaded from PostgreSQL at startup; every change is saved first and applied to memory only if the save succeeded (503 / Unavailable otherwise). Heartbeat times are saved at most every 30s. Without a database it is in memory only.",
-      "sources": [ { "path": "internal/api/server.go", "line": 28, "end_line": 96 }, { "path": "internal/api/store.go", "line": 93, "end_line": 185 }, { "path": "internal/api/registry.go", "line": 50, "end_line": 146 } ] },
-    { "id": "postgres", "type": "database", "label": "PostgreSQL", "sublabel": ":5432 · server state", "tag": "FEAT-2",
+      "sources": [
+        {
+          "path": "internal/api/server.go",
+          "line": 28,
+          "end_line": 96
+        },
+        {
+          "path": "internal/api/store.go",
+          "line": 93,
+          "end_line": 185
+        },
+        {
+          "path": "internal/api/registry.go",
+          "line": 50,
+          "end_line": 146
+        }
+      ]
+    },
+    {
+      "id": "postgres",
+      "type": "database",
+      "label": "PostgreSQL",
+      "sublabel": ":5432 · server state",
+      "tag": "FEAT-2",
       "explanation": "pgx/v5 pool. Embedded migrations run at startup under an advisory lock. Holds agents, groups, users, API key hashes, the audit log, twins, changesets, skills, connections, and enrolment tokens and records. Compose runs postgres:16 bound to 127.0.0.1; configured by server.database.url or PHEROMONE_DATABASE_URL.",
-      "sources": [ { "path": "internal/storage/postgres/postgres.go", "line": 47, "end_line": 109 }, { "path": "internal/storage/postgres/migrations/0001_initial.up.sql", "line": 1, "end_line": 74 }, { "path": "cmd/pheromone-server/database.go", "line": 20, "end_line": 62 } ] },
-    { "id": "sweep", "type": "backend", "label": "Stale sweep", "sublabel": "heartbeat timeout · 30s default",
-      "sources": [ { "path": "internal/api/registry.go", "line": 185, "end_line": 240 }, { "path": "cmd/pheromone-server/main.go", "line": 399, "end_line": 399 } ] },
-    { "id": "prom", "type": "cloud", "label": "Prometheus", "sublabel": ":9090 · compose",
-      "sources": [ { "path": "deploy/prometheus/prometheus.yml", "line": 1, "end_line": 9 } ] },
-    { "id": "grafana", "type": "cloud", "label": "Grafana", "sublabel": ":3000 · compose",
-      "sources": [ { "path": "deploy/grafana/provisioning/datasources/prometheus.yml", "line": 1, "end_line": 6 } ] },
-    { "id": "devca", "type": "security", "label": "Dev CA", "sublabel": "pheromone-server certs",
-      "explanation": "Offline step: writes a local CA plus server and agent certificate/key PEM files that the gRPC server and agent load from config. With enrolment on, the server also loads the CA key to sign enrolled agents' certificates.",
-      "sources": [ { "path": "cmd/pheromone-server/certs.go", "line": 20, "end_line": 69 }, { "path": "internal/pki/devca.go", "line": 60, "end_line": 105 } ] }
+      "sources": [
+        {
+          "path": "internal/storage/postgres/postgres.go",
+          "line": 47,
+          "end_line": 109
+        },
+        {
+          "path": "internal/storage/postgres/migrations/0001_initial.up.sql",
+          "line": 1,
+          "end_line": 74
+        },
+        {
+          "path": "cmd/pheromone-server/database.go",
+          "line": 20,
+          "end_line": 62
+        }
+      ]
+    },
+    {
+      "id": "sweep",
+      "type": "backend",
+      "label": "Stale sweep",
+      "sublabel": "heartbeat timeout · 30s default",
+      "sources": [
+        {
+          "path": "internal/api/registry.go",
+          "line": 185,
+          "end_line": 240
+        },
+        {
+          "path": "cmd/pheromone-server/main.go",
+          "line": 399,
+          "end_line": 399
+        }
+      ]
+    },
+    {
+      "id": "prom",
+      "type": "cloud",
+      "label": "Prometheus",
+      "sublabel": ":9090 · compose",
+      "sources": [
+        {
+          "path": "deploy/prometheus/prometheus.yml",
+          "line": 1,
+          "end_line": 9
+        }
+      ]
+    },
+    {
+      "id": "grafana",
+      "type": "cloud",
+      "label": "Grafana",
+      "sublabel": ":3000 · compose",
+      "sources": [
+        {
+          "path": "deploy/grafana/provisioning/datasources/prometheus.yml",
+          "line": 1,
+          "end_line": 6
+        }
+      ]
+    },
+    {
+      "id": "devca",
+      "type": "security",
+      "label": "Dev CA",
+      "sublabel": "pheromone-server certs",
+      "explanation": "Offline step: writes a local CA plus server and agent certificate/key PEM files that the gRPC server and agent load from config. Pre-generated agent certificates still work; with enrolment on, the server uses the CA key to sign agent CSRs instead.",
+      "sources": [
+        {
+          "path": "cmd/pheromone-server/certs.go",
+          "line": 20,
+          "end_line": 69
+        },
+        {
+          "path": "internal/pki/devca.go",
+          "line": 65,
+          "end_line": 110
+        }
+      ]
+    }
   ],
   "boundaries": [
-    { "kind": "region", "label": "pheromone-server process", "wraps": ["http", "grpc", "enroll", "state", "sweep"] }
+    {
+      "kind": "region",
+      "label": "pheromone-server process",
+      "wraps": [
+        "http",
+        "grpc",
+        "state",
+        "sweep",
+        "enroll"
+      ]
+    }
   ],
   "connections": [
-    { "id": "agent-grpc", "from": "agent", "to": "grpc", "label": "Register / Heartbeat", "variant": "emphasis" },
-    { "id": "grpc-enroll", "from": "grpc", "to": "enroll", "label": "Enroll (token + CSR)", "variant": "security" },
-    { "id": "grpc-state", "from": "grpc", "to": "state", "label": "upsert agent" },
-    { "id": "browser-http", "from": "browser", "to": "http", "label": "UI + SSE" },
-    { "id": "ctl-http", "from": "ctl", "to": "http", "label": "REST · Bearer" },
-    { "id": "http-state", "from": "http", "to": "state", "label": "read / write" },
-    { "id": "http-enroll", "from": "http", "to": "enroll", "label": "join tokens" },
-    { "id": "sweep-state", "from": "sweep", "to": "state", "label": "mark stale" },
-    { "id": "state-postgres", "from": "state", "to": "postgres", "label": "write-through · load at start", "variant": "emphasis" },
-    { "id": "enroll-postgres", "from": "enroll", "to": "postgres", "label": "tokens + records" },
-    { "id": "prom-http", "from": "prom", "to": "http", "label": "scrape /metrics", "variant": "dashed" },
-    { "id": "grafana-prom", "from": "grafana", "to": "prom", "label": "query" },
-    { "id": "devca-grpc", "from": "devca", "to": "grpc", "label": "server cert + CA", "variant": "security" },
-    { "id": "devca-agent", "from": "devca", "to": "agent", "label": "agent cert", "variant": "security" },
-    { "id": "devca-enroll", "from": "devca", "to": "enroll", "label": "CA key", "variant": "security" }
+    {
+      "id": "agent-grpc",
+      "from": "agent",
+      "to": "grpc",
+      "label": "Register / Heartbeat",
+      "variant": "emphasis"
+    },
+    {
+      "id": "agent-enroll",
+      "from": "agent",
+      "to": "enroll",
+      "label": "Enroll: join token + CSR",
+      "variant": "security"
+    },
+    {
+      "id": "grpc-state",
+      "from": "grpc",
+      "to": "state",
+      "label": "upsert agent"
+    },
+    {
+      "id": "browser-http",
+      "from": "browser",
+      "to": "http",
+      "label": "UI + SSE"
+    },
+    {
+      "id": "ctl-http",
+      "from": "ctl",
+      "to": "http",
+      "label": "REST · Bearer"
+    },
+    {
+      "id": "http-state",
+      "from": "http",
+      "to": "state",
+      "label": "read / write"
+    },
+    {
+      "id": "sweep-state",
+      "from": "sweep",
+      "to": "state",
+      "label": "mark stale"
+    },
+    {
+      "id": "prom-http",
+      "from": "prom",
+      "to": "http",
+      "label": "scrape /metrics",
+      "variant": "dashed"
+    },
+    {
+      "id": "grafana-prom",
+      "from": "grafana",
+      "to": "prom",
+      "label": "query"
+    },
+    {
+      "id": "devca-grpc",
+      "from": "devca",
+      "to": "grpc",
+      "label": "server cert + CA",
+      "variant": "security"
+    },
+    {
+      "id": "devca-agent",
+      "from": "devca",
+      "to": "agent",
+      "label": "agent cert (pre-generated)",
+      "variant": "security"
+    },
+    {
+      "id": "http-enroll",
+      "from": "http",
+      "to": "enroll",
+      "label": "create / revoke join tokens"
+    },
+    {
+      "id": "enroll-state",
+      "from": "enroll",
+      "to": "state",
+      "label": "name online? audit"
+    },
+    {
+      "id": "devca-enroll",
+      "from": "devca",
+      "to": "enroll",
+      "label": "CA key signs CSRs",
+      "variant": "security"
+    },
+    {
+      "id": "state-postgres",
+      "from": "state",
+      "to": "postgres",
+      "label": "write-through · load at start",
+      "variant": "emphasis"
+    },
+    {
+      "id": "enroll-postgres",
+      "from": "enroll",
+      "to": "postgres",
+      "label": "tokens + records"
+    }
   ],
   "cards": [
-    { "dot": "emerald", "title": "Two listeners, one store", "items": ["serve starts gRPC :4426 and HTTP :8081 together; either failing stops both", "gRPC registry and REST API share one api.Server, written through to PostgreSQL"] },
-    { "dot": "rose", "title": "Security defaults", "items": ["gRPC is plaintext until server TLS files are set; enrolment needs mutual TLS", "HTTP falls back to admin/admin and a default secret, with warnings", "compose PostgreSQL uses sslmode=disable on the compose network"] },
-    { "dot": "amber", "title": "Present but not wired on main", "items": ["NATS log handler, hooks, notification: no runtime caller", "compose starts NATS; the server does not connect to it", "without a database URL the server runs in memory and warns"] }
+    {
+      "dot": "emerald",
+      "title": "Two listeners, one store",
+      "items": [
+        "serve starts gRPC :4426 and HTTP :8081 together; either failing stops both",
+        "gRPC registry and REST API share one api.Server, written through to PostgreSQL"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Security defaults",
+      "items": [
+        "gRPC is plaintext until server TLS files are set",
+        "HTTP falls back to admin/admin and a default secret, with warnings",
+        "enrolment is off by default; when on, only Enrollment RPCs work without a client certificate",
+        "compose PostgreSQL uses sslmode=disable on the compose network"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Present but not wired on main",
+      "items": [
+        "NATS log handler, hooks, notification: no runtime caller",
+        "compose starts NATS; the server does not connect to it",
+        "without a database URL the server runs in memory and warns"
+      ]
+    }
   ]
 }
