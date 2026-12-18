@@ -1,7 +1,9 @@
 # ADR 024: Amend the Constitution — Trunk-Based Branching and the Until Workflow
 
 ## Status
-Proposed (2026-12-18). The constitution amendment it describes takes effect when this ADR is Accepted.
+Accepted (2026-12-18) by the maintainer (single-maintainer approval, constitution v3.0.0 / ADR-024), TASK-10 on Until TICKET-1. Constitution v3.0.0 is in effect (merged in #155).
+
+_Previously: Proposed (2026-12-18). The constitution amendment it describes takes effect when this ADR is Accepted._
 
 ## Context
 

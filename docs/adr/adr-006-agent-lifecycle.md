@@ -1,7 +1,9 @@
 # ADR 006: Agent Lifecycle Interface - Agentic AI Agent Framework
 
 ## Status
-Proposed
+Accepted (2026-12-18) by the maintainer (single-maintainer approval, constitution v3.0.0 / ADR-024), #127. The skill-centric revision (2026-03-05) is implemented in `internal/skill/` and is relied on by ADR-020.
+
+_Previously: Proposed._
 
 ## Context
 

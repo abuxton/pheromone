@@ -1,7 +1,9 @@
 # ADR 001: Digital Twin Architecture Design
 
 ## Status
-Proposed
+Accepted (2026-12-18) by the maintainer (single-maintainer approval, constitution v3.0.0 / ADR-024), #126. Accepted as written. Note: Rust is listed as a primary language, but the implementation is Go-only so far; Rust remains an option for performance-critical paths.
+
+_Previously: Proposed._
 
 ## Context
 The pheromone platform is designed to implement a 1:Many model for digital twins, where a single model is used to manage and synchronize multiple agents. The architecture involves separating twins into logical layers: OS-level twins for managing operating system configurations and workload-level twins for managing applications or services. This decision will focus on key considerations, including technology choices for protocols, agents, and development languages.

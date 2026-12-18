@@ -2,7 +2,9 @@
 
 ## Status
 
-Proposed
+Accepted (2026-12-18) by the maintainer (single-maintainer approval, constitution v3.0.0 / ADR-024), #128. Swamp is not adopted; its YAML/CEL Definition model stays reference input for ADR-004.
+
+_Previously: Proposed._
 
 ## Context
 
