@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "01592ffd-5413-46d8-b9c9-9ca835983d37",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "/Users/abuxton/src/github.com/abuxton/pheromone/docs/architecture/runtime.architecture.json",
+  "output": "/Users/abuxton/src/github.com/abuxton/pheromone/docs/architecture/runtime.html",
+  "specification": {
+    "sha256": "2f0298e473510f3858117ada664d75b0a7b1066034d53eeaa562060cbee9b58e",
+    "bytes": 8665
+  },
+  "artifact": {
+    "sha256": "05b6ca0a81493b92739bd936e7708af6b3b93d8b7d9d23f4e9449c474003ad6c",
+    "bytes": 972491
+  }
+}

@@ -2,7 +2,7 @@
 
 ![Pheromone runtime architecture](runtime.svg)
 
-How the three binaries connect at runtime on `main` (revision `f07efe1`, after #161).
+How the three binaries connect at runtime on `main` (revision `3f4d550`, FEAT-2: PostgreSQL persistence, after FEAT-8 enrolment).
 Open [`runtime.html`](runtime.html) in a browser for the interactive view: each
 component links to the source lines it was drawn from.
 
@@ -13,25 +13,25 @@ component links to the source lines it was drawn from.
 - The gRPC registry writes agents into the same in-memory `api.Server` state that the
   REST API and `pheromone-ctl` read. A stale sweep marks agents stale once their
   heartbeats stop (30s default).
-- All state is in memory and seeded with demo data at startup; nothing persists.
+- That state is a cache over PostgreSQL (`server.database.url` or
+  `PHEROMONE_DATABASE_URL`): it is loaded at startup and every change is written through
+  before it is applied. Without a database the server keeps it in memory and warns.
+  Demo data is loaded only with `--seed-demo` (on in compose) into an empty database.
 - gRPC is plaintext until `server.tls_cert_file`/`tls_key_file` are set, and mutual TLS
   when `server.tls_client_ca_file` is set. `pheromone-server certs` creates a local dev CA.
+- With `server.enrollment` on, the same gRPC port serves the Enrollment service: an agent
+  without a certificate sends a CSR with a one-time join token and gets a certificate
+  signed with the CA key. Tokens and enrolment records are stored in PostgreSQL.
 - Prometheus scrapes `/metrics` and Grafana queries Prometheus (Docker Compose only).
 
-`internal/store` (etcd/hybrid), the NATS log handler, `hooks` and `notification` have
-no runtime caller yet. Compose starts etcd and NATS (and Postgres with the `postgres`
-profile), but the server does not connect to them, so they are not drawn as live parts.
+The NATS log handler, `hooks` and `notification` have no runtime caller yet. Compose
+starts NATS, but the server does not connect to it, so it is not drawn as a live part.
+etcd was removed in FEAT-2.
 
 ## In progress, not drawn yet
 
 The diagram shows only what runs on `main`. Work that will change it once it merges:
 
-- **Agent enrolment with join tokens** (FEAT-8, follows ADR-014): the server will accept
-  an agent's certificate signing request and sign it, so agents no longer need
-  pre-generated certificates from the dev CA (pre-generated certificates stay supported).
-- **PostgreSQL persistence** (FEAT-2, [#134](https://github.com/abuxton/pheromone/issues/134),
-  [ADR-016](../adr/adr-016-stateless-server-dataplane.md)): server state moves from the
-  in-memory maps into Postgres.
 - **The other gRPC services** ([#133](https://github.com/abuxton/pheromone/issues/133)) and the
   agent reasoning loop ([#135](https://github.com/abuxton/pheromone/issues/135)).
 
