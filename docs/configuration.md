@@ -106,6 +106,7 @@ server:
   log_level: info            # debug | info | warn | error (default: info)
   tls_cert_file: ""          # Path to TLS certificate (optional)
   tls_key_file:  ""          # Path to TLS private key (optional)
+  tls_client_ca_file: ""     # CA for agent client certs; turns on mutual TLS (optional)
   heartbeat_timeout: 30s     # Agent heartbeat timeout (default: 30s)
 
 twins:
@@ -136,6 +137,7 @@ listeners:
 | `log_level`         | string   | `"info"`                    | `debug`, `info`, `warn`, or `error`               |
 | `tls_cert_file`     | string   | `""`                        | TLS certificate file (requires `tls_key_file`)    |
 | `tls_key_file`      | string   | `""`                        | TLS private-key file (requires `tls_cert_file`)   |
+| `tls_client_ca_file`| string   | `""`                        | CA that signs agent certificates; turns on mutual TLS (requires `tls_cert_file`) |
 | `heartbeat_timeout` | duration | `30s`                       | Time before a silent agent is marked stale        |
 
 ### `twins[]` entries
@@ -221,6 +223,8 @@ skills:
 | `log_level`       | string   | `"info"`                  | `debug`, `info`, `warn`, or `error`              |
 | `tick_interval`   | duration | `5s`                      | Heartbeat interval (and reasoning loop cadence)  |
 | `tls_ca_cert_file`| string   | `""`                      | CA certificate for server TLS verification; empty means plaintext |
+| `tls_cert_file`   | string   | `""`                      | Agent client certificate for mutual TLS (requires `tls_key_file` and `tls_ca_cert_file`); the agent ID becomes its Common Name |
+| `tls_key_file`    | string   | `""`                      | Agent client private key (requires `tls_cert_file`) |
 
 ### gRPC connection and TLS
 
@@ -229,9 +233,16 @@ skills:
 | Mode | Server | Agent |
 |------|--------|-------|
 | Insecure (local, compose, testing) | `tls_cert_file` and `tls_key_file` unset: plaintext, with a `SECURITY WARNING` log at start-up | `tls_ca_cert_file` unset: plaintext, with a warning |
-| Server TLS | set both `tls_cert_file` and `tls_key_file` | set `tls_ca_cert_file` to the CA that signed the server certificate |
+| Server TLS | set both `tls_cert_file` and `tls_key_file` (warns that any client can register) | set `tls_ca_cert_file` to the CA that signed the server certificate |
+| Mutual TLS (production) | also set `tls_client_ca_file` to the CA that signs agent certificates | also set `tls_cert_file` and `tls_key_file` |
 
-A TLS server refuses plaintext agents. Mutual TLS (agent client certificates, ADR-010/ADR-014) is not implemented yet. Until it is, any client that can reach port 4426 can register, so keep the insecure mode to local networks.
+A TLS server refuses plaintext agents, and a mutual TLS server refuses agents without a certificate from its client CA.
+
+**Agent identity.** Under mutual TLS the agent ID is the certificate's Common Name (or its first DNS SAN when the Common Name is empty). `agent.id` may be left out, or set to the same value; a different value stops the agent at start-up, and the server refuses an `agent_id` that does not match the certificate with `PermissionDenied`. In insecure mode the ID is `agent.id`, then `agent.name`, then the hostname.
+
+**Clashes.** If a second agent (a different certificate, or in insecure mode a different hostname) registers with the ID of an agent that is online, the server refuses it with `AlreadyExists`, logs a warning, writes an audit entry (`agent.register`, `denied`) and adds it to the agent's `conflicts` list (`pheromone-ctl agents get <id> -o json`). The refused agent keeps retrying, so once the first agent goes stale it can take the ID over; that takeover is audited too.
+
+**Development certificates.** `pheromone-server certs init --dir ./certs --server-name pheromone-server,localhost --agent agent-01 [--agent ...]` creates a development CA (`ca.pem`, `ca-key.pem`), a server pair (`server.pem`, `server-key.pem`) and one pair per agent under `agents/`. Keys are written `0600`; running it again keeps what exists and adds missing agents. These are for local and test use: in production, issue certificates from your own CA (cert-manager, Vault PKI, and so on) and point `tls_client_ca_file` at it. `make compose-up-mtls` creates certificates in `deploy/certs/` (git-ignored) and starts the compose stack with mutual TLS (`docker-compose.mtls.yml`).
 
 ### `agent.distribution` settings
 

@@ -342,6 +342,21 @@ type agentRow struct {
 	Status   string    `json:"status" yaml:"status"`
 	Hostname string    `json:"hostname" yaml:"hostname"`
 	LastSeen time.Time `json:"last_seen" yaml:"last_seen"`
+	// Identities and Conflicts show in JSON/YAML output (agents get -o json).
+	Identities []agentIdentityRow `json:"identities,omitempty" yaml:"identities,omitempty"`
+	Conflicts  []agentConflictRow `json:"conflicts,omitempty" yaml:"conflicts,omitempty"`
+}
+
+type agentIdentityRow struct {
+	Type  string `json:"type" yaml:"type"`
+	Value string `json:"value" yaml:"value"`
+	Label string `json:"label,omitempty" yaml:"label,omitempty"`
+}
+
+type agentConflictRow struct {
+	At         time.Time `json:"at" yaml:"at"`
+	Owner      string    `json:"owner" yaml:"owner"`
+	RemoteAddr string    `json:"remote_addr,omitempty" yaml:"remote_addr,omitempty"`
 }
 
 type twinRow struct {

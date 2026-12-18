@@ -134,7 +134,7 @@ func TestRunValidatesOptions(t *testing.T) {
 }
 
 func TestDialRejectsUnreadableCA(t *testing.T) {
-	if _, err := agentclient.Dial("localhost:4426", "/nonexistent/ca.pem"); err == nil || errors.Is(err, context.Canceled) {
+	if _, err := agentclient.Dial("localhost:4426", agentclient.TLSFiles{CAFile: "/nonexistent/ca.pem"}); err == nil || errors.Is(err, context.Canceled) {
 		t.Fatalf("expected a CA read error, got %v", err)
 	}
 }

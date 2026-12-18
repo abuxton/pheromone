@@ -1,0 +1,25 @@
+# Mutual TLS overlay for the gRPC control plane (ADR-014).
+#
+#   make compose-up-mtls
+#
+# which runs `pheromone-server certs init` into ./deploy/certs (git-ignored)
+# and then:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.mtls.yml up -d
+#
+# The server requires agent client certificates signed by the dev CA, and
+# pheromone-agent-1 connects as agent-01 (its certificate's Common Name).
+# The default docker-compose.yml stays in insecure mode for quick testing.
+# Development certificates only: production brings its own CA.
+
+services:
+  pheromone-server:
+    volumes:
+      - ./deploy/mtls/server.yaml:/etc/pheromone/server/server.yaml:ro
+      - ./deploy/certs:/etc/pheromone/tls:ro
+
+  pheromone-agent-1:
+    command: ["run"]
+    volumes:
+      - ./deploy/mtls/agent-01.yaml:/etc/pheromone/agent/agent.yaml:ro
+      - ./deploy/certs:/etc/pheromone/tls:ro

@@ -87,7 +87,9 @@ func registerTestRoutes(mux *http.ServeMux) {
 	// Agents
 	agents := []agentRow{
 		{ID: "agent-os-01", Name: "web-server-01", Type: "os", Status: "online",
-			Hostname: "web-server-01.internal", LastSeen: now.Add(-5 * time.Second)},
+			Hostname: "web-server-01.internal", LastSeen: now.Add(-5 * time.Second),
+			Identities: []agentIdentityRow{{Type: "tls-cert", Value: "CN=agent-os-01"}},
+			Conflicts:  []agentConflictRow{{At: now, Owner: "cert:abc", RemoteAddr: "10.0.0.9:5000"}}},
 		{ID: "agent-wl-01", Name: "nginx-agent-01", Type: "workload", Status: "online",
 			Hostname: "web-server-01.internal", LastSeen: now.Add(-2 * time.Second)},
 	}
@@ -989,4 +991,20 @@ func TestServerFromEnv(t *testing.T) {
 // containsStr returns true if s contains substr.
 func containsStr(s, substr string) bool {
 	return strings.Contains(s, substr)
+}
+
+func TestAgentsGetJSONShowsIdentityAndConflicts(t *testing.T) {
+	srv := newTestServer(t)
+	defer srv.Close()
+
+	out := captureStdout(t, func() {
+		if code := run([]string{"--server", srv.URL, "--token", "tok", "--output", "json", "agents", "get", "agent-os-01"}); code != 0 {
+			t.Errorf("expected exit code 0, got %d", code)
+		}
+	})
+	for _, want := range []string{"CN=agent-os-01", "cert:abc", "10.0.0.9:5000"} {
+		if !containsStr(out, want) {
+			t.Errorf("expected %q in JSON output, got: %s", want, out)
+		}
+	}
 }

@@ -21,9 +21,24 @@ type Agent struct {
 	RegisteredAt time.Time         `json:"registered_at"`
 	Metadata     map[string]string `json:"metadata,omitempty"`
 
+	// Conflicts lists the most recent refused registrations that claimed
+	// this agent's ID from a different owner (newest last).
+	Conflicts []AgentConflict `json:"conflicts,omitempty"`
+
+	// owner identifies who registered the agent over gRPC: "cert:<sha256>"
+	// under mutual TLS, or "host:<hostname>" in insecure mode.
+	owner string
+
 	// heartbeats is true for agents that registered over gRPC and are
 	// expected to heartbeat; only these can turn stale (see MarkStaleAgents).
 	heartbeats bool
+}
+
+// AgentConflict records a refused registration that claimed an agent's ID.
+type AgentConflict struct {
+	At         time.Time `json:"at"`
+	Owner      string    `json:"owner"`
+	RemoteAddr string    `json:"remote_addr,omitempty"`
 }
 
 // AgentIdentity is a credential or external identifier attached to an agent.

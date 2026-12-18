@@ -1,0 +1,7 @@
+# Server config for the mutual TLS compose overlay (docker-compose.mtls.yml).
+# Certificates come from `pheromone-server certs init` (make compose-up-mtls),
+# mounted at /etc/pheromone/tls. Development only: use your own CA in production.
+server:
+  tls_cert_file: /etc/pheromone/tls/server.pem
+  tls_key_file: /etc/pheromone/tls/server-key.pem
+  tls_client_ca_file: /etc/pheromone/tls/ca.pem

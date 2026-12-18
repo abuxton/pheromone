@@ -2,7 +2,8 @@
 // control-plane port (4426, ADR-021).
 //
 // It currently serves pheromone.v1.AgentRegistry, so agents can register and
-// heartbeat. TwinControl, TelemetryStream (4427) and ActionEventService arrive
+// heartbeat. With a client CA configured it requires mutual TLS, and an
+// agent's ID is taken from its certificate (ADR-014). TwinControl, TelemetryStream (4427) and ActionEventService arrive
 // with the work that uses them.
 package grpcserver
 
@@ -22,6 +23,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/abuxton/pheromone/internal/metrics"
+	"github.com/abuxton/pheromone/internal/pki"
 	pbv1 "github.com/abuxton/pheromone/internal/proto/pheromone/v1"
 )
 
@@ -38,6 +40,10 @@ type Options struct {
 	TLSCertFile string
 	TLSKeyFile  string
 
+	// TLSClientCAFile turns on mutual TLS: agents must present a client
+	// certificate signed by this CA. Requires TLSCertFile and TLSKeyFile.
+	TLSClientCAFile string
+
 	// Log receives structured events. Defaults to slog.Default().
 	Log *slog.Logger
 
@@ -52,6 +58,7 @@ type Server struct {
 	grpc *grpc.Server
 	log  *slog.Logger
 	tls  bool
+	mtls bool
 }
 
 // New builds a Server. It returns an error when only one of the TLS files is
@@ -74,31 +81,58 @@ func New(opts Options) (*Server, error) {
 		grpc.ChainUnaryInterceptor(redUnaryInterceptor(opts.Requests, opts.Duration)),
 	}
 
-	useTLS := false
-	switch {
-	case opts.TLSCertFile != "" && opts.TLSKeyFile != "":
-		cert, err := tls.LoadX509KeyPair(opts.TLSCertFile, opts.TLSKeyFile)
-		if err != nil {
-			return nil, fmt.Errorf("grpcserver: load TLS key pair: %w", err)
-		}
-		creds := credentials.NewTLS(&tls.Config{
-			Certificates: []tls.Certificate{cert},
-			MinVersion:   tls.VersionTLS12,
-		})
-		serverOpts = append(serverOpts, grpc.Creds(creds))
-		useTLS = true
-	case opts.TLSCertFile != "" || opts.TLSKeyFile != "":
-		return nil, errors.New("grpcserver: server.tls_cert_file and server.tls_key_file must be set together")
+	tlsConfig, err := buildTLSConfig(opts)
+	if err != nil {
+		return nil, err
 	}
+	if tlsConfig != nil {
+		serverOpts = append(serverOpts, grpc.Creds(credentials.NewTLS(tlsConfig)))
+	}
+	mtls := opts.TLSClientCAFile != ""
 
 	gs := grpc.NewServer(serverOpts...)
-	pbv1.RegisterAgentRegistryServer(gs, NewAgentRegistry(opts.Store, opts.ServerID, opts.Log))
+	registry := NewAgentRegistry(opts.Store, opts.ServerID, opts.Log)
+	registry.mtls = mtls
+	pbv1.RegisterAgentRegistryServer(gs, registry)
 
-	return &Server{grpc: gs, log: opts.Log, tls: useTLS}, nil
+	return &Server{grpc: gs, log: opts.Log, tls: tlsConfig != nil, mtls: mtls}, nil
+}
+
+// buildTLSConfig returns nil for plaintext (insecure mode).
+func buildTLSConfig(opts Options) (*tls.Config, error) {
+	switch {
+	case opts.TLSCertFile == "" && opts.TLSKeyFile == "":
+		if opts.TLSClientCAFile != "" {
+			return nil, errors.New("grpcserver: server.tls_client_ca_file (mutual TLS) requires server.tls_cert_file and server.tls_key_file")
+		}
+		return nil, nil
+	case opts.TLSCertFile == "" || opts.TLSKeyFile == "":
+		return nil, errors.New("grpcserver: server.tls_cert_file and server.tls_key_file must be set together")
+	}
+	cert, err := tls.LoadX509KeyPair(opts.TLSCertFile, opts.TLSKeyFile)
+	if err != nil {
+		return nil, fmt.Errorf("grpcserver: load TLS key pair: %w", err)
+	}
+	cfg := &tls.Config{
+		Certificates: []tls.Certificate{cert},
+		MinVersion:   tls.VersionTLS12,
+	}
+	if opts.TLSClientCAFile != "" {
+		pool, err := pki.LoadCertPool(opts.TLSClientCAFile)
+		if err != nil {
+			return nil, fmt.Errorf("grpcserver: client CA: %w", err)
+		}
+		cfg.ClientCAs = pool
+		cfg.ClientAuth = tls.RequireAndVerifyClientCert
+	}
+	return cfg, nil
 }
 
 // TLS reports whether the server serves TLS.
 func (s *Server) TLS() bool { return s.tls }
+
+// MutualTLS reports whether the server requires agent client certificates.
+func (s *Server) MutualTLS() bool { return s.mtls }
 
 // Serve serves gRPC on lis until ctx is cancelled, then stops gracefully.
 func (s *Server) Serve(ctx context.Context, lis net.Listener) error {

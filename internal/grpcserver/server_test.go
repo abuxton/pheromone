@@ -187,7 +187,7 @@ func TestSeededAgentsAreNotSwept(t *testing.T) {
 	if after, _ := store.LookupAgent("agent-os-01"); after.Status != before.Status {
 		t.Fatalf("seeded agent status changed from %q to %q", before.Status, after.Status)
 	}
-	if store.RecordHeartbeat("agent-os-01", time.Now()) {
+	if store.RecordHeartbeat("agent-os-01", "", time.Now()) {
 		t.Fatal("seeded agent should not accept heartbeats")
 	}
 }
@@ -228,7 +228,7 @@ func TestTLS(t *testing.T) {
 	callCtx, callCancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer callCancel()
 
-	tlsConn, err := agentclient.Dial(addr, certFile) // self-signed: the cert is its own CA
+	tlsConn, err := agentclient.Dial(addr, agentclient.TLSFiles{CAFile: certFile}) // self-signed: the cert is its own CA
 	if err != nil {
 		t.Fatalf("Dial with CA: %v", err)
 	}
@@ -240,7 +240,7 @@ func TestTLS(t *testing.T) {
 		t.Fatal("agent registered over TLS is missing from the store")
 	}
 
-	plainConn, err := agentclient.Dial(addr, "")
+	plainConn, err := agentclient.Dial(addr, agentclient.TLSFiles{})
 	if err != nil {
 		t.Fatalf("Dial plaintext: %v", err)
 	}

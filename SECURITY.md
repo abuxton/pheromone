@@ -40,16 +40,23 @@ and [ADR-014]).
 | Component | Protocol | Config Field |
 |-----------|----------|--------------|
 | Server gRPC listener | TLS 1.2+ | `server.tls_cert_file`, `server.tls_key_file` |
-| Agent → Server | TLS client auth | `agent.tls_ca_cert_file` |
+| Server gRPC mutual TLS | client certificates required | `server.tls_client_ca_file` |
+| Agent → Server | TLS, optionally mutual | `agent.tls_ca_cert_file`, `agent.tls_cert_file`, `agent.tls_key_file` |
 | HTTP skill registry | HTTPS | `agent.distribution.tls_verify` (default: `true`) |
 
-**Current state**: TLS fields are present in configuration but gRPC server/client
-TLS wiring is a Phase 2 implementation task (see ADR-014). Until that work is
-complete, deployments **must** be run in a network-isolated environment (e.g.,
-private VPC, VPN, or loopback-only interface).
+**Current state**: the gRPC control plane (port 4426) supports server TLS and
+mutual TLS (ADR-014, amended 2026-12-18). With `server.tls_client_ca_file` set,
+every agent must present a certificate from that CA, and its agent ID is the
+certificate's Common Name (or first DNS SAN). An agent claiming another ID is
+refused, and a second certificate claiming an online agent's ID is refused,
+logged and audited. Without TLS the server runs in insecure mode for local
+testing and logs a `SECURITY WARNING`; insecure and server-only TLS deployments
+**must** be run in a network-isolated environment (private VPC, VPN, or
+loopback). `pheromone-server certs init` creates development certificates only;
+production deployments bring their own CA.
 
-**Planned**: Mutual TLS (mTLS) for agent-to-server authentication so that both
-sides verify each other's identity using X.509 certificates.
+**Planned**: automatic certificate enrolment for agents, cloud instance
+identity, gRPC authorisation policy checks, and TLS for the stream port 4427.
 
 #### Webhook Signatures
 

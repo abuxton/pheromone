@@ -133,6 +133,17 @@ compose-build: ## Build all Docker Compose images (server, agent, ctl)
 compose-up: ## Start core services (etcd, NATS, server, agents, Prometheus, Grafana)
 	docker compose up -d
 
+.PHONY: compose-certs
+compose-certs: ## Create dev mTLS certificates in deploy/certs (idempotent; dev only)
+	go run ./cmd/pheromone-server certs init --dir deploy/certs --server-name pheromone-server,localhost,127.0.0.1 --agent agent-01
+	@# The distroless containers run as UID 65532 and read the keys through a
+	@# bind mount, so the dev keys are made readable. Never do this with real keys.
+	chmod 0644 deploy/certs/*.pem deploy/certs/agents/*.pem
+
+.PHONY: compose-up-mtls
+compose-up-mtls: compose-certs ## Start core services with mutual TLS on the gRPC control plane (ADR-014)
+	docker compose -f docker-compose.yml -f docker-compose.mtls.yml up -d
+
 .PHONY: compose-up-postgres
 compose-up-postgres: ## Start core services + PostgreSQL dataplane (ADR-016)
 	docker compose --profile postgres up -d
