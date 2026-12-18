@@ -392,14 +392,18 @@ func waitForServers(ctx context.Context, stop context.CancelFunc, grpcErr, httpE
 			code = 1
 		}
 		stop()
-		<-httpErr
+		if err := <-httpErr; err != nil {
+			log.Debug("HTTP server stopped", "error", err)
+		}
 	case err := <-httpErr:
 		if ctx.Err() == nil {
 			log.Error("server error", "error", err)
 			code = 1
 		}
 		stop()
-		<-grpcErr
+		if err := <-grpcErr; err != nil {
+			log.Debug("gRPC server stopped", "error", err)
+		}
 	}
 	return code
 }
