@@ -2,7 +2,7 @@
 
 ![Pheromone runtime architecture](runtime.svg)
 
-How the three binaries connect at runtime on `main` (revision `f07efe1`, after #161).
+How the three binaries connect at runtime on `main` (revision `b288877`, after #164).
 Open [`runtime.html`](runtime.html) in a browser for the interactive view: each
 component links to the source lines it was drawn from.
 
@@ -16,6 +16,11 @@ component links to the source lines it was drawn from.
 - All state is in memory and seeded with demo data at startup; nothing persists.
 - gRPC is plaintext until `server.tls_cert_file`/`tls_key_file` are set, and mutual TLS
   when `server.tls_client_ca_file` is set. `pheromone-server certs` creates a local dev CA.
+- Optional agent enrolment (`server.enrollment`, needs mutual TLS): an admin creates a
+  one-time join token for an agent name over the REST API or `pheromone-ctl enroll token
+  create`. An agent with no certificate checks the server CA against the pin in the token,
+  sends a CSR with the token to the `Enrollment` service on `:4426`, and the server signs a
+  90-day client certificate with the CA key. Tokens and enrolment records are in memory.
 - Prometheus scrapes `/metrics` and Grafana queries Prometheus (Docker Compose only).
 
 `internal/store` (etcd/hybrid), the NATS log handler, `hooks` and `notification` have
@@ -26,9 +31,6 @@ profile), but the server does not connect to them, so they are not drawn as live
 
 The diagram shows only what runs on `main`. Work that will change it once it merges:
 
-- **Agent enrolment with join tokens** (FEAT-8, follows ADR-014): the server will accept
-  an agent's certificate signing request and sign it, so agents no longer need
-  pre-generated certificates from the dev CA (pre-generated certificates stay supported).
 - **PostgreSQL persistence** (FEAT-2, [#134](https://github.com/abuxton/pheromone/issues/134),
   [ADR-016](../adr/adr-016-stateless-server-dataplane.md)): server state moves from the
   in-memory maps into Postgres.
