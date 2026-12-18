@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"log/slog"
 
 	"github.com/abuxton/pheromone/internal/api"
@@ -44,10 +43,7 @@ func uiSettings(uiCfg config.UIConfig, f uiFlags, log *slog.Logger) (config.UICo
 	}
 	if len(uiCfg.Users) == 0 {
 		// Default admin:admin account when no users are configured.
-		hash, err := api.GeneratePasswordHash("admin")
-		if err != nil {
-			return uiCfg, fmt.Errorf("hash default admin password: %w", err)
-		}
+		hash, _ := api.GeneratePasswordHash("admin")
 		uiCfg.Users = []config.UIUser{
 			{Username: "admin", PasswordHash: hash, Role: "admin"},
 		}

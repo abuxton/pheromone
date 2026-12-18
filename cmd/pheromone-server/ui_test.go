@@ -61,6 +61,35 @@ func TestConfigFileUserCanLogIn(t *testing.T) {
 	}
 }
 
+// A config from `config generate` must still let admin/admin log in, as it
+// did before the ui: section was merged (BUG-1 check finding).
+func TestGeneratedConfigAdminCanLogIn(t *testing.T) {
+	dir := t.TempDir()
+	if err := config.GenerateServerConfig(filepath.Join(dir, "server.yaml"), config.FormatYAML); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.LoadServerConfig(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	uiCfg, err := uiSettings(cfg.UI, uiFlags{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(api.New(uiCfg, slog.New(slog.NewTextHandler(io.Discard, nil))).Handler())
+	defer ts.Close()
+
+	resp, err := http.Post(ts.URL+"/api/v1/auth/login", "application/json",
+		strings.NewReader(`{"username":"admin","password":"admin"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Errorf("admin/admin on a generated config: want 200, got %d", resp.StatusCode)
+	}
+}
+
 // Flags still override the config file.
 func TestUIFlagsOverrideConfigFile(t *testing.T) {
 	uiCfg, err := uiSettings(config.UIConfig{Port: 18081, Address: "127.0.0.1", SecretKey: "s",
