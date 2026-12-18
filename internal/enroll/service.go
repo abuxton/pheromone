@@ -26,6 +26,16 @@ const DefaultCertTTL = 90 * 24 * time.Hour
 // maxDenials is how many refused enrolments are kept for pheromone-ctl.
 const maxDenials = 50
 
+// Refusals come from callers without a certificate, so they are bounded:
+// a CSR larger than maxCSRSize is refused unparsed, and at most
+// maxAuditedDenials refusals per denialWindow are logged and audited one by
+// one; the rest are counted and reported once when the window ends.
+const (
+	maxCSRSize        = 16 << 10
+	maxAuditedDenials = 30
+	denialWindow      = time.Minute
+)
+
 // Enrolment refusal reasons beyond the token errors.
 var (
 	ErrNoCredential    = errors.New("no supported enrolment credential")
@@ -122,6 +132,10 @@ type Manager struct {
 	mu       sync.Mutex
 	enrolled map[string]Record
 	denials  []Denial
+
+	windowStart time.Time
+	windowCount int
+	suppressed  int
 }
 
 // NewManager returns a Manager. CACert, CAKey and Tokens are required.
@@ -193,6 +207,9 @@ func (m *Manager) Enroll(ctx context.Context, req *pbv1.EnrollRequest) (*pbv1.En
 		remote = p.Addr.String()
 	}
 
+	if len(req.GetCsrDer()) > maxCSRSize {
+		return nil, m.deny(now, "", remote, fmt.Errorf("%w: larger than %d bytes", ErrBadCSR, maxCSRSize))
+	}
 	csr, err := pki.ParseCSR(req.GetCsrDer())
 	if err != nil {
 		return nil, m.deny(now, "", remote, fmt.Errorf("%w: %w", ErrBadCSR, err))
@@ -244,15 +261,37 @@ func (m *Manager) Enroll(ctx context.Context, req *pbv1.EnrollRequest) (*pbv1.En
 }
 
 // deny records and reports a refusal and returns the client error.
+// The caller chooses the name, so an invalid one is not stored or reported.
 func (m *Manager) deny(now time.Time, name, remote string, reason error) error {
+	if !pki.ValidAgentName(name) {
+		name = ""
+	}
 	m.mu.Lock()
 	m.denials = append(m.denials, Denial{At: now, AgentName: name, Reason: reason.Error(), RemoteAddr: remote})
 	if n := len(m.denials); n > maxDenials {
 		m.denials = append([]Denial(nil), m.denials[n-maxDenials:]...)
 	}
+	var flushed int
+	if now.Sub(m.windowStart) >= denialWindow {
+		flushed = m.suppressed
+		m.windowStart, m.windowCount, m.suppressed = now, 0, 0
+	}
+	m.windowCount++
+	audit := m.windowCount <= maxAuditedDenials
+	if !audit {
+		m.suppressed++
+	}
 	m.mu.Unlock()
-	m.opts.Log.Warn("enrolment refused", "agent_name", name, "reason", reason.Error(), "remote_addr", remote)
-	m.report("agent.enroll", name, remote, "denied", reason.Error(), "agent.enroll_denied")
+
+	if flushed > 0 {
+		msg := fmt.Sprintf("%d more enrolment refusals in the last window were not audited one by one", flushed)
+		m.opts.Log.Warn("enrolment refusals suppressed", "count", flushed)
+		m.report("agent.enroll", "", "", "denied", msg, "agent.enroll_denied")
+	}
+	if audit {
+		m.opts.Log.Warn("enrolment refused", "agent_name", name, "reason", reason.Error(), "remote_addr", remote)
+		m.report("agent.enroll", name, remote, "denied", reason.Error(), "agent.enroll_denied")
+	}
 	return errRefused //nolint:wrapcheck // gRPC status errors must reach the client unwrapped
 }
 
