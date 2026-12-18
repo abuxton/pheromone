@@ -93,7 +93,9 @@ never stored. In production:
 - Restrict network access to the database; compose binds it to `127.0.0.1`
   and generates a random password in a git-ignored `.env`.
 - Back the database up: it is now the record of agent identity and the audit
-  log.
+  log. `pg_dump` is enough at this size (for example
+  `docker compose exec postgres sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > pheromone.sql`);
+  managed PostgreSQL services have their own backups.
 
 ---
 

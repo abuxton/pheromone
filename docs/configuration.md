@@ -156,8 +156,9 @@ With a database configured, `pheromone-server serve` keeps its state in PostgreS
 ([ADR-016](adr/adr-016-stateless-server-dataplane.md)) and loads it at startup, so a
 restart keeps agents (with the owner bound to each agent ID and any clash attempts),
 groups, users created through the API, API keys (hashes only), the audit log, and
-enrolment tokens (hashes only) and records. Users from configuration files take
-precedence over stored users with the same name.
+enrolment tokens (hashes only) and records. Users from configuration files are
+never stored: they take precedence over stored users with the same name, and a change
+made to one through the API lasts until the next restart.
 
 ```bash
 export PHEROMONE_DATABASE_URL='postgres://pheromone:<password>@db.internal:5432/pheromone?sslmode=verify-full'
@@ -180,7 +181,8 @@ pheromone-server serve
 
 `make compose-up` runs PostgreSQL in the compose stack and creates `.env` with a
 random password the first time; `make db-psql` opens a shell on the database, and
-`make compose-clean` deletes it.
+`make compose-clean` deletes it. Back it up with `pg_dump`, for example
+`docker compose exec postgres sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > pheromone.sql`.
 
 ### `twins[]` entries
 

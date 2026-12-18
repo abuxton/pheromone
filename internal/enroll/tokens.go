@@ -23,11 +23,14 @@ import (
 // Token errors. They are reported in the audit log; clients get a generic
 // refusal so a caller cannot probe which tokens exist.
 var (
-	ErrTokenInvalid  = errors.New("join token is malformed or unknown")
-	ErrTokenUsed     = errors.New("join token was already used")
-	ErrTokenExpired  = errors.New("join token has expired")
-	ErrTokenRevoked  = errors.New("join token was revoked")
-	ErrTokenMismatch = errors.New("join token is for a different agent name")
+	ErrTokenInvalid = errors.New("join token is malformed or unknown")
+	ErrTokenUsed    = errors.New("join token was already used")
+	// ErrStoreUnavailable means a change could not be saved, so it was not
+	// made; the caller may try again.
+	ErrStoreUnavailable = errors.New("enrolment state could not be saved")
+	ErrTokenExpired     = errors.New("join token has expired")
+	ErrTokenRevoked     = errors.New("join token was revoked")
+	ErrTokenMismatch    = errors.New("join token is for a different agent name")
 )
 
 // TokenInfo describes a join token without its secret.
@@ -53,6 +56,10 @@ type token struct {
 // and enrolment records. Implementations must be safe for concurrent use.
 type Store interface {
 	SaveToken(ctx context.Context, t StoredToken) error
+	// UseToken marks a stored token used only if it is neither used nor
+	// revoked there, and reports whether it did. The database, not only this
+	// process, then guarantees a token enrols one agent.
+	UseToken(ctx context.Context, t StoredToken) (bool, error)
 	SaveRecord(ctx context.Context, r Record) error
 	LoadTokens(ctx context.Context) ([]StoredToken, error)
 	LoadRecords(ctx context.Context) ([]Record, error)
@@ -122,13 +129,34 @@ func (t *Tokens) save(tok *token) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
 	defer cancel()
-	info := tok.info
-	info.State = ""
-	err := t.store.SaveToken(ctx, StoredToken{Info: info, SecretHash: append([]byte(nil), tok.secretHash[:]...), Used: tok.used, Revoked: tok.revoked})
-	if err != nil {
-		return fmt.Errorf("enroll: save token: %w", err)
+	if err := t.store.SaveToken(ctx, tok.stored()); err != nil {
+		return fmt.Errorf("%w: save token: %w", ErrStoreUnavailable, err)
 	}
 	return nil
+}
+
+// use saves tok (already marked used) only if the stored token is still
+// unused. It returns ErrTokenUsed when the store says it was used.
+func (t *Tokens) use(tok *token) error {
+	if t.store == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
+	defer cancel()
+	ok, err := t.store.UseToken(ctx, tok.stored())
+	if err != nil {
+		return fmt.Errorf("%w: use token: %w", ErrStoreUnavailable, err)
+	}
+	if !ok {
+		return ErrTokenUsed
+	}
+	return nil
+}
+
+func (tok *token) stored() StoredToken {
+	info := tok.info
+	info.State = ""
+	return StoredToken{Info: info, SecretHash: append([]byte(nil), tok.secretHash[:]...), Used: tok.used, Revoked: tok.revoked}
 }
 
 // restore loads stored tokens and makes later changes go to st.
@@ -211,11 +239,40 @@ func (t *Tokens) Redeem(credential, agentName string, now time.Time) (string, er
 	next.used = true
 	at := now.UTC()
 	next.info.UsedAt = &at
-	if err := t.save(&next); err != nil {
+	if err := t.use(&next); err != nil {
+		if errors.Is(err, ErrTokenUsed) {
+			// Used through the database by another server: agree with it.
+			*tok = next
+		}
 		return "", err
 	}
 	*tok = next
 	return tok.info.AgentName, nil
+}
+
+// Release makes a token redeemed by credential usable again. Enroll calls it
+// when the enrolment could not be saved after the token was used, so the
+// agent can retry with the same token. If the release cannot be saved the
+// token stays used and an admin issues a new one.
+func (t *Tokens) Release(credential string) error {
+	id, _, ok := strings.Cut(credential, ".")
+	if !ok {
+		return ErrTokenInvalid
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	tok, found := t.tokens[id]
+	if !found || !tok.used {
+		return nil
+	}
+	next := *tok
+	next.used = false
+	next.info.UsedAt = nil
+	if err := t.save(&next); err != nil {
+		return err
+	}
+	*tok = next
+	return nil
 }
 
 func (tok *token) describe(now time.Time) TokenInfo {

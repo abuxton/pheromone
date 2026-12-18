@@ -210,3 +210,22 @@ func TestConfigUsersTakePrecedenceOverStored(t *testing.T) {
 		t.Fatal("stored user carol not loaded")
 	}
 }
+
+// Users from configuration files are never stored: editing one through the
+// API must not let it outlive its removal from the file.
+func TestConfigUserChangesAreNotStored(t *testing.T) {
+	st := newMemStore()
+	_, h := newStoreServer(t, st, false)
+	tok := login(t, h, "admin", "admin")
+	if rr := doJSON(t, h, http.MethodPut, "/api/v1/users/admin", UpdateUserRequest{DisplayName: "Root"}, tok); rr.Code != http.StatusOK {
+		t.Fatalf("update config user: %d %s", rr.Code, rr.Body.String())
+	}
+	if rr := doJSON(t, h, http.MethodDelete, "/api/v1/users/admin", nil, tok); rr.Code != http.StatusNoContent {
+		t.Fatalf("delete config user: %d %s", rr.Code, rr.Body.String())
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if len(st.snap.Users) != 0 {
+		t.Fatalf("config user stored: %+v", st.snap.Users)
+	}
+}

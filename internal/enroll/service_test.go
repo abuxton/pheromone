@@ -1,11 +1,13 @@
 package enroll
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"errors"
 	"io"
 	"log/slog"
 	"path/filepath"
@@ -16,6 +18,8 @@ import (
 
 	"github.com/abuxton/pheromone/internal/pki"
 	pbv1 "github.com/abuxton/pheromone/internal/proto/pheromone/v1"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type countingReporter struct {
@@ -106,5 +110,107 @@ func TestRefusalsAreBounded(t *testing.T) {
 	}
 	if _, denials := m.Records(); len(denials) != maxDenials {
 		t.Fatalf("kept %d denials, want %d", len(denials), maxDenials)
+	}
+}
+
+// flakyStore is an enroll.Store whose writes can be made to fail, and which
+// enforces single use like the database does.
+type flakyStore struct {
+	mu          sync.Mutex
+	failRecord  int // fail this many SaveRecord calls
+	failUse     bool
+	usedInStore map[string]bool
+}
+
+func (s *flakyStore) SaveToken(_ context.Context, t StoredToken) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.usedInStore[t.Info.ID] = t.Used
+	return nil
+}
+
+func (s *flakyStore) UseToken(_ context.Context, t StoredToken) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.failUse {
+		return false, errors.New("database down")
+	}
+	if s.usedInStore[t.Info.ID] {
+		return false, nil
+	}
+	s.usedInStore[t.Info.ID] = true
+	return true, nil
+}
+
+func (s *flakyStore) SaveRecord(context.Context, Record) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.failRecord > 0 {
+		s.failRecord--
+		return errors.New("connection reset")
+	}
+	return nil
+}
+func (s *flakyStore) LoadTokens(context.Context) ([]StoredToken, error) { return nil, nil }
+func (s *flakyStore) LoadRecords(context.Context) ([]Record, error)     { return nil, nil }
+
+func newStoreManager(t *testing.T, st *flakyStore) *Manager {
+	t.Helper()
+	m := newTestManager(t, nil)
+	m.opts.Store = st
+	if err := m.Restore(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+// When the enrolment record cannot be saved the agent is told to try again,
+// and the retry with the same token works.
+func TestRecordSaveFailureKeepsTokenUsable(t *testing.T) {
+	st := &flakyStore{failRecord: 1, usedInStore: map[string]bool{}}
+	m := newStoreManager(t, st)
+	_, cred, err := m.Tokens().Create("agent-02", time.Hour, "admin", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := &pbv1.EnrollRequest{CsrDer: csrFor(t, "agent-02"), Credential: &pbv1.EnrollRequest_JoinToken{JoinToken: cred}}
+	if _, err := m.Enroll(t.Context(), req); status.Code(err) != codes.Unavailable {
+		t.Fatalf("first attempt: %v, want Unavailable", err)
+	}
+	if _, err := m.Enroll(t.Context(), req); err != nil {
+		t.Fatalf("retry with the same token: %v", err)
+	}
+}
+
+// A token used through the database (by another server) is refused here.
+func TestTokenUsedInStoreIsRefused(t *testing.T) {
+	st := &flakyStore{usedInStore: map[string]bool{}}
+	m := newStoreManager(t, st)
+	info, cred, err := m.Tokens().Create("agent-02", time.Hour, "admin", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.usedInStore[info.ID] = true
+	if _, err := m.Tokens().Redeem(cred, "agent-02", time.Now()); !errors.Is(err, ErrTokenUsed) {
+		t.Fatalf("redeem of a token used in the store: %v", err)
+	}
+}
+
+// When the token cannot be saved the agent is told to try again rather than
+// refused.
+func TestTokenSaveFailureIsUnavailable(t *testing.T) {
+	st := &flakyStore{failUse: true, usedInStore: map[string]bool{}}
+	m := newStoreManager(t, st)
+	_, cred, err := m.Tokens().Create("agent-02", time.Hour, "admin", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := &pbv1.EnrollRequest{CsrDer: csrFor(t, "agent-02"), Credential: &pbv1.EnrollRequest_JoinToken{JoinToken: cred}}
+	if _, err := m.Enroll(t.Context(), req); status.Code(err) != codes.Unavailable {
+		t.Fatalf("enrol with the store down: %v, want Unavailable", err)
+	}
+	st.failUse = false
+	if _, err := m.Enroll(t.Context(), req); err != nil {
+		t.Fatalf("retry once the store is back: %v", err)
 	}
 }

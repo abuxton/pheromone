@@ -720,7 +720,9 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request, key, u
 	if hash != "" {
 		u.PasswordHash = hash
 	}
-	if err := s.persist(func(ctx context.Context, st Store) error { return st.SaveUser(ctx, u) }); err != nil {
+	// Users from configuration files are not stored: the files stay their
+	// source, so a change made here lasts until the next restart.
+	if err := s.persistUser(key, func(ctx context.Context, st Store) error { return st.SaveUser(ctx, u) }); err != nil {
 		s.wmu.Unlock()
 		writeStoreError(w)
 		return
@@ -753,7 +755,7 @@ func (s *Server) handleUserDelete(w http.ResponseWriter, r *http.Request, key, u
 		writeError(w, http.StatusNotFound, fmt.Sprintf("user %q not found", username))
 		return
 	}
-	if err := s.persist(func(ctx context.Context, st Store) error { return st.DeleteUser(ctx, key) }); err != nil {
+	if err := s.persistUser(key, func(ctx context.Context, st Store) error { return st.DeleteUser(ctx, key) }); err != nil {
 		s.wmu.Unlock()
 		writeStoreError(w)
 		return
@@ -1213,4 +1215,13 @@ func stateValueToString(v interface{}) string {
 // writeStoreError reports a change that could not be saved (FEAT-2).
 func writeStoreError(w http.ResponseWriter) {
 	writeError(w, http.StatusServiceUnavailable, "the change could not be saved; try again")
+}
+
+// persistUser saves a change to the user key, unless the user comes from a
+// configuration file: those are never stored (config users stay config-only).
+func (s *Server) persistUser(key string, fn func(ctx context.Context, st Store) error) error {
+	if _, fromConfig := s.configUsers[key]; fromConfig {
+		return nil
+	}
+	return s.persist(fn)
 }

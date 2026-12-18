@@ -94,6 +94,17 @@ func (v TokenVerifier) Verify(_ context.Context, req *pbv1.EnrollRequest) (strin
 	return v.Tokens.Redeem(tok, csr.Subject.CommonName, now())
 }
 
+// Release makes the request's join token usable again (see Tokens.Release).
+func (v TokenVerifier) Release(_ context.Context, req *pbv1.EnrollRequest) error {
+	return v.Tokens.Release(req.GetJoinToken())
+}
+
+// releaser is implemented by verifiers whose credential can be given back
+// when an enrolment could not be saved.
+type releaser interface {
+	Release(ctx context.Context, req *pbv1.EnrollRequest) error
+}
+
 // Record is an enrolled agent.
 type Record struct {
 	AgentName   string    `json:"agent_name"`
@@ -235,6 +246,10 @@ func (m *Manager) Enroll(ctx context.Context, req *pbv1.EnrollRequest) (*pbv1.En
 		return nil, m.deny(now, name, remote, ErrAlreadyEnrolled)
 	}
 	entitled, err := m.verifier.Verify(ctx, req)
+	if errors.Is(err, ErrStoreUnavailable) {
+		m.opts.Log.Error("enrolment failed: could not save the token", "agent_name", name, "error", err)
+		return nil, status.Error(codes.Unavailable, "enrolment could not be saved; try again") //nolint:wrapcheck // gRPC status
+	}
 	if err != nil {
 		return nil, m.deny(now, name, remote, err)
 	}
@@ -261,6 +276,12 @@ func (m *Manager) Enroll(ctx context.Context, req *pbv1.EnrollRequest) (*pbv1.En
 	if err := m.saveRecord(ctx, rec); err != nil {
 		m.mu.Unlock()
 		m.opts.Log.Error("enrolment failed: could not save the record", "agent_name", name, "error", err)
+		// Give the credential back so the agent's retry can succeed.
+		if r, ok := m.verifier.(releaser); ok {
+			if rerr := r.Release(ctx, req); rerr != nil {
+				m.opts.Log.Error("could not release the join token; issue a new one", "agent_name", name, "error", rerr)
+			}
+		}
 		return nil, status.Error(codes.Unavailable, "enrolment could not be saved; try again") //nolint:wrapcheck // gRPC status
 	}
 	m.enrolled[name] = rec

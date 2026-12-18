@@ -181,6 +181,21 @@ func TestEnrollmentRoundTrip(t *testing.T) {
 		tokens[0].Info.UsedAt == nil || !tokens[0].Info.UsedAt.Equal(now) {
 		t.Fatalf("tokens = %+v", tokens)
 	}
+	// A used or revoked token cannot be used again through the database.
+	fresh := enroll.StoredToken{Info: enroll.TokenInfo{ID: "t2", AgentName: "agent-03", CreatedAt: now, ExpiresAt: now.Add(time.Hour)}, SecretHash: hash}
+	must(t, st.SaveToken(ctx, fresh))
+	for i, want := range []bool{true, false} {
+		ok, err := st.UseToken(ctx, fresh)
+		if err != nil || ok != want {
+			t.Fatalf("UseToken call %d = %v, %v; want %v", i+1, ok, err, want)
+		}
+	}
+	revoked := enroll.StoredToken{Info: enroll.TokenInfo{ID: "t3", AgentName: "agent-04"}, SecretHash: hash, Revoked: true}
+	must(t, st.SaveToken(ctx, revoked))
+	if ok, err := st.UseToken(ctx, revoked); err != nil || ok {
+		t.Fatalf("UseToken on a revoked token = %v, %v", ok, err)
+	}
+
 	recs, err := st.LoadRecords(ctx)
 	if err != nil || len(recs) != 1 || recs[0].Fingerprint != "ab" {
 		t.Fatalf("records = %+v, %v", recs, err)

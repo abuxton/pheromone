@@ -316,6 +316,21 @@ func (s *Store) SaveToken(ctx context.Context, t enroll.StoredToken) error {
 		t.Info.ID, t.Info.AgentName, t.SecretHash, t.Used, t.Revoked, data)
 }
 
+// UseToken marks a join token used only if it is still unused and not
+// revoked, and reports whether it did.
+func (s *Store) UseToken(ctx context.Context, t enroll.StoredToken) (bool, error) {
+	data, err := marshal("join token", t.Info)
+	if err != nil {
+		return false, err
+	}
+	tag, err := s.pool.Exec(ctx, `UPDATE enroll_tokens SET used = true, data = $2
+		WHERE id = $1 AND NOT used AND NOT revoked`, t.Info.ID, data)
+	if err != nil {
+		return false, fmt.Errorf("postgres: use join token: %w", err)
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
 // LoadTokens returns every stored join token.
 func (s *Store) LoadTokens(ctx context.Context) ([]enroll.StoredToken, error) {
 	rows, err := s.pool.Query(ctx, `SELECT secret_hash, used, revoked, data FROM enroll_tokens ORDER BY id`)
