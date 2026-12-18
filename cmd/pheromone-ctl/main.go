@@ -68,6 +68,11 @@ Commands:
   users api-keys create  Create an API key for a user (admin only)
   users api-keys delete  Delete an API key for a user (admin only)
   audit            View the audit log (admin only)
+  enroll token create --agent <name> [--ttl 1h]
+                   Create a one-time agent join token (admin only)
+  enroll token list      List join tokens (admin only)
+  enroll token revoke    Revoke a join token (admin only)
+  enroll list      List enrolled agents and refused enrolments (admin only)
   version          Print the pheromone-ctl version
 
 Global Flags:
@@ -157,6 +162,8 @@ func run(args []string) int {
 		return runUsers(c, remaining[1:], *output)
 	case "audit":
 		return runAudit(c, remaining[1:], *output)
+	case "enroll":
+		return runEnroll(c, remaining[1:], *output)
 	case "version":
 		fmt.Printf("pheromone-ctl %s\n", version)
 		return 0

@@ -40,6 +40,7 @@ func ValidateServerConfig(cfg *ServerConfig) error {
 	if cfg.Server.TLSClientCAFile != "" && cfg.Server.TLSCertFile == "" {
 		errs = append(errs, "server.tls_client_ca_file (mutual TLS) requires server.tls_cert_file and server.tls_key_file")
 	}
+	errs = append(errs, validateEnrollment(cfg.Server)...)
 
 	twinIDs := make(map[string]int)
 	for i, twin := range cfg.Twins {
@@ -171,6 +172,9 @@ func ValidateAgentConfig(cfg *AgentConfig) error {
 	if cfg.Agent.TLSCertFile != "" && cfg.Agent.TLSCACertFile == "" {
 		errs = append(errs, "agent.tls_cert_file (mutual TLS) requires agent.tls_ca_cert_file to verify the server")
 	}
+	if cfg.Agent.EnrollmentToken != "" && cfg.Agent.TLSCertFile == "" {
+		errs = append(errs, "agent.enrollment_token requires agent.tls_cert_file, tls_key_file and tls_ca_cert_file (where the enrolled certificate is written)")
+	}
 
 	validLogLevels := map[string]bool{"debug": true, "info": true, "warn": true, "error": true}
 	if cfg.Agent.LogLevel != "" && !validLogLevels[strings.ToLower(cfg.Agent.LogLevel)] {
@@ -262,4 +266,23 @@ func validateDistribution(d *DistributionSettings) error {
 		}}
 	}
 	return nil
+}
+
+// validateEnrollment checks server.enrollment (FEAT-8).
+func validateEnrollment(srv ServerSettings) []string {
+	e := srv.Enrollment
+	if !e.Enabled {
+		return nil
+	}
+	var errs []string
+	if srv.TLSClientCAFile == "" {
+		errs = append(errs, "server.enrollment requires mutual TLS (server.tls_client_ca_file)")
+	}
+	if e.CAKeyFile == "" {
+		errs = append(errs, "server.enrollment.ca_key_file is required when enrolment is enabled")
+	}
+	if e.CertTTL < 0 || e.TokenTTL < 0 {
+		errs = append(errs, "server.enrollment.cert_ttl and token_ttl must not be negative")
+	}
+	return errs
 }

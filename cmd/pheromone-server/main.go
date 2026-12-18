@@ -26,6 +26,7 @@ import (
 
 	"github.com/abuxton/pheromone/internal/api"
 	"github.com/abuxton/pheromone/internal/config"
+	"github.com/abuxton/pheromone/internal/enroll"
 	"github.com/abuxton/pheromone/internal/grpcserver"
 )
 
@@ -375,7 +376,12 @@ func runServe(args []string, globalConfigPath string) int {
 	bootstrapLog.Info("starting pheromone management UI", "addr", addr, "scheme", scheme)
 
 	// gRPC control plane (ADR-003, ADR-021): agents register and heartbeat here.
-	grpcSrv, grpcAddr, err := newGRPCServer(cfg, srv, bootstrapLog)
+	enrollment, err := newEnrollment(cfg, srv, bootstrapLog)
+	if err != nil {
+		bootstrapLog.Error("could not set up agent enrolment", "error", err)
+		return 1
+	}
+	grpcSrv, grpcAddr, err := newGRPCServer(cfg, srv, enrollment, bootstrapLog)
 	if err != nil {
 		bootstrapLog.Error("could not start gRPC server", "error", err)
 		return 1
@@ -422,7 +428,7 @@ func waitForServers(ctx context.Context, stop context.CancelFunc, grpcErr, httpE
 // newGRPCServer builds the gRPC control-plane server from the server settings.
 // Without server.tls_cert_file and server.tls_key_file it runs in plaintext
 // (insecure mode, for local and testing) and logs a security warning.
-func newGRPCServer(cfg *config.ServerConfig, store grpcserver.AgentStore, log *slog.Logger) (*grpcserver.Server, string, error) {
+func newGRPCServer(cfg *config.ServerConfig, store grpcserver.AgentStore, enrollment *enroll.Manager, log *slog.Logger) (*grpcserver.Server, string, error) {
 	port := cfg.Server.Port
 	if port == 0 {
 		port = 4426 // gRPC control plane (ADR-021)
@@ -437,14 +443,18 @@ func newGRPCServer(cfg *config.ServerConfig, store grpcserver.AgentStore, log *s
 	if serverID == "" {
 		serverID = "pheromone-server"
 	}
-	gs, err := grpcserver.New(grpcserver.Options{
+	opts := grpcserver.Options{
 		Store:           store,
 		ServerID:        serverID,
 		TLSCertFile:     cfg.Server.TLSCertFile,
 		TLSKeyFile:      cfg.Server.TLSKeyFile,
 		TLSClientCAFile: cfg.Server.TLSClientCAFile,
 		Log:             log,
-	})
+	}
+	if enrollment != nil {
+		opts.Enrollment = enrollment
+	}
+	gs, err := grpcserver.New(opts)
 	if err != nil {
 		return nil, "", fmt.Errorf("gRPC server: %w", err)
 	}

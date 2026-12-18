@@ -53,6 +53,11 @@ type DevResult struct {
 
 var agentNameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$`)
 
+// ValidAgentName reports whether name can be used as an agent identity in a
+// certificate and as a file name: letters, digits, '.', '_' and '-', starting
+// with a letter or digit, at most 63 characters.
+func ValidAgentName(name string) bool { return agentNameRE.MatchString(name) }
+
 // InitDev creates a development CA, a server certificate and agent
 // certificates under opts.Dir. It is idempotent: an existing CA is reused and
 // existing certificates are kept, so it only adds what is missing. Private

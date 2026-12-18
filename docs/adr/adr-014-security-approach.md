@@ -130,7 +130,7 @@ developers to run the same checks locally.
 
 - ~~Implement gRPC server TLS wiring (D1)~~ — done, see Amendment 2026-12-18
 - Implement gRPC authorisation (D2 steps 3–4: `AccessPolicy.Check` and per-call audit); steps 1–2 done, see Amendment 2026-12-18
-- Automatic certificate enrolment for agents (Until FEAT-8) and cloud instance identity (FEAT-9)
+- ~~Automatic certificate enrolment for agents (FEAT-8)~~ — done, see Amendment 2026-12-18 (enrolment); cloud instance identity (FEAT-9) and certificate renewal remain
 - Add per-destination webhook secrets
 - Implement skill execution sandboxing (namespaces + seccomp)
 - Support secret injection from environment variables or Vault
@@ -169,6 +169,38 @@ implemented for the gRPC control plane (port 4426, ADR-021):
   compose stack with mutual TLS.
 - Out of scope here: certificate rotation without restart, revocation, TLS on
   the stream port 4427, and the UI.
+
+---
+
+## Amendment 2026-12-18 — agent enrolment with join tokens (FEAT-8)
+
+Status stays **Accepted**. Agents can now obtain their mutual TLS certificate
+from the server instead of having one distributed:
+
+- **Bootstrap credential.** An admin creates a one-time join token for one
+  agent name (`pheromone-ctl enroll token create`, admin-only REST API). Only a
+  hash of the secret is stored. Hostname-only allowlists were rejected because
+  a hostname can be claimed by anyone on the network; allowlisted machines will
+  enrol through cloud instance identity (FEAT-9) behind the same
+  `BootstrapVerifier` interface and `EnrollRequest.credential` oneof.
+- **Server authentication before the secret is sent.** The token carries the
+  SHA-256 of the CA that signed the server certificate. The agent fetches that
+  CA (`Enrollment.GetServerCA`), checks the hash and that the connection's
+  server certificate chains to it and matches the address, and only then sends
+  the token.
+- **Key custody.** The agent generates its key and sends a CSR; the server
+  signs a client-only certificate (CN = agent name, default 90 days) and
+  ignores anything else in the CSR. The server holds the CA key when enrolment
+  is on and refuses a key readable by group or others.
+- **Listener.** With enrolment on, the TLS listener uses
+  `VerifyClientCertIfGiven`; presented certificates are still verified, and the
+  identity interceptor refuses every RPC except the two `Enrollment` methods
+  without one. With enrolment off, nothing changes from mutual TLS.
+- **Reuse.** Enrolment is refused, audited (`agent.enroll`/`denied`) and listed
+  when the token is used, expired, revoked or for another name, the name is
+  already enrolled, or an agent with the name is online.
+- Open: renewal before expiry, revocation, and persisting tokens and records
+  (FEAT-2).
 
 ---
 

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/abuxton/pheromone/internal/config"
+	"github.com/abuxton/pheromone/internal/enroll"
 	"github.com/abuxton/pheromone/internal/metrics"
 	"github.com/abuxton/pheromone/internal/skill"
 	uiassets "github.com/abuxton/pheromone/ui"
@@ -25,6 +26,11 @@ import (
 
 // Server is the Pheromone HTTP management UI and REST API server.
 type Server struct {
+	// enrollment serves the /api/v1/enrollment endpoints; nil when agent
+	// enrolment is disabled. Set once with SetEnrollment before serving.
+	enrollment     *enroll.Manager
+	enrollTokenTTL time.Duration
+
 	cfg       config.UIConfig
 	log       *slog.Logger
 	logLevel  *slog.LevelVar
@@ -600,6 +606,7 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/v1/users", adminMiddleware(http.HandlerFunc(s.handleUsers)).ServeHTTP)
 	mux.HandleFunc("/api/v1/users/", adminMiddleware(http.HandlerFunc(s.routeUser)).ServeHTTP)
 	mux.HandleFunc("/api/v1/audit", adminMiddleware(http.HandlerFunc(s.handleAudit)).ServeHTTP)
+	mux.HandleFunc("/api/v1/enrollment/", adminMiddleware(http.HandlerFunc(s.routeEnrollment)).ServeHTTP)
 	mux.HandleFunc("/api/v1/admin/log-level", adminMiddleware(http.HandlerFunc(s.handleLogLevel)).ServeHTTP)
 
 	// Embedded UI: serve index.html for all non-API paths.

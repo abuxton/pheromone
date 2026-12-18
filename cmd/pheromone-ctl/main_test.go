@@ -304,6 +304,25 @@ func registerTestRoutes(mux *http.ServeMux) {
 	})
 
 	// Audit
+	mux.HandleFunc("/api/v1/enrollment/tokens", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			var body map[string]string
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			testWriteJSON(w, http.StatusCreated, enrollTokenRow{ID: "tok1", AgentName: body["agent_name"], State: "pending",
+				ExpiresAt: now.Add(time.Hour), JoinToken: "tok1.secret.pin"})
+			return
+		}
+		testWriteJSON(w, http.StatusOK, []enrollTokenRow{{ID: "tok1", AgentName: "agent-02", State: "used", CreatedBy: "admin", ExpiresAt: now}})
+	})
+	mux.HandleFunc("/api/v1/enrollment/tokens/tok1", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("/api/v1/enrollment/agents", func(w http.ResponseWriter, r *http.Request) {
+		testWriteJSON(w, http.StatusOK, enrollRecordsRow{
+			Enrolled: []enrollRecordRow{{AgentName: "agent-02", Fingerprint: "abcdef0123456789abcdef", EnrolledAt: now, ExpiresAt: now}},
+			Denied:   []enrollDenialRow{{At: now, AgentName: "agent-02", Reason: "join token was already used", RemoteAddr: "10.0.0.7:1"}},
+		})
+	})
 	mux.HandleFunc("/api/v1/audit", func(w http.ResponseWriter, r *http.Request) {
 		testWriteJSON(w, http.StatusOK, []auditRow{
 			{ID: "ae-001", Timestamp: now.Add(-1 * time.Hour),
@@ -1022,5 +1041,47 @@ func TestAgentsGetTableShowsIdentityAndConflicts(t *testing.T) {
 		if !containsStr(out, want) {
 			t.Errorf("expected %q in table output, got: %s", want, out)
 		}
+	}
+}
+
+func TestEnrollCommands(t *testing.T) {
+	srv := newTestServer(t)
+	defer srv.Close()
+	base := []string{"--server", srv.URL, "--token", "tok"}
+
+	out := captureStdout(t, func() {
+		if code := run(append(base, "enroll", "token", "create", "--agent", "agent-02")); code != 0 {
+			t.Errorf("create: exit %d", code)
+		}
+	})
+	if !containsStr(out, "tok1.secret.pin") || !containsStr(out, "agent-02") {
+		t.Errorf("create output: %s", out)
+	}
+	out = captureStdout(t, func() {
+		if code := run(append(base, "enroll", "token", "list")); code != 0 {
+			t.Errorf("list: exit %d", code)
+		}
+	})
+	if !containsStr(out, "used") {
+		t.Errorf("token list output: %s", out)
+	}
+	out = captureStdout(t, func() {
+		if code := run(append(base, "enroll", "token", "revoke", "tok1")); code != 0 {
+			t.Errorf("revoke: exit %d", code)
+		}
+	})
+	if !containsStr(out, "revoked token tok1") {
+		t.Errorf("revoke output: %s", out)
+	}
+	out = captureStdout(t, func() {
+		if code := run(append(base, "enroll", "list")); code != 0 {
+			t.Errorf("enroll list: exit %d", code)
+		}
+	})
+	if !containsStr(out, "agent-02") || !containsStr(out, "already used") {
+		t.Errorf("enroll list output: %s", out)
+	}
+	if code := run(append(base, "enroll", "token", "create")); code == 0 {
+		t.Error("create without --agent should fail")
 	}
 }

@@ -107,6 +107,9 @@ server:
   tls_cert_file: ""          # Path to TLS certificate (optional)
   tls_key_file:  ""          # Path to TLS private key (optional)
   tls_client_ca_file: ""     # CA for agent client certs; turns on mutual TLS (optional)
+  enrollment:                # Agent enrolment with join tokens (optional, needs mutual TLS)
+    enabled: false
+    ca_key_file: ""          # CA key that signs enrolled agents' certificates
   heartbeat_timeout: 30s     # Agent heartbeat timeout (default: 30s)
 
 twins:
@@ -225,6 +228,7 @@ skills:
 | `tls_ca_cert_file`| string   | `""`                      | CA certificate for server TLS verification; empty means plaintext |
 | `tls_cert_file`   | string   | `""`                      | Agent client certificate for mutual TLS (requires `tls_key_file` and `tls_ca_cert_file`); the agent ID becomes its Common Name |
 | `tls_key_file`    | string   | `""`                      | Agent client private key (requires `tls_cert_file`) |
+| `enrollment_token`| string   | `""`                      | Join token to enrol with when `tls_cert_file` does not exist yet (also `PHEROMONE_ENROLL_TOKEN`, `--enroll-token`) |
 
 ### gRPC connection and TLS
 
@@ -243,6 +247,27 @@ A TLS server refuses plaintext agents, and a mutual TLS server refuses agents wi
 **Clashes.** If a second agent (a different certificate, or in insecure mode a different hostname) registers with the ID of an agent that is online, the server refuses it with `AlreadyExists`, logs a warning, writes an audit entry (`agent.register`, `denied`) and adds it to the agent's `conflicts` list (`pheromone-ctl agents get <id> -o json`). The refused agent keeps retrying, so once the first agent goes stale it can take the ID over; that takeover is audited too.
 
 **Development certificates.** `pheromone-server certs init --dir ./certs --server-name pheromone-server,localhost --agent agent-01 [--agent ...]` creates a development CA (`ca.pem`, `ca-key.pem`), a server pair (`server.pem`, `server-key.pem`) and one pair per agent under `agents/`. Keys are written `0600`; running it again keeps what exists and adds missing agents. These are for local and test use: in production, issue certificates from your own CA (cert-manager, Vault PKI, and so on) and point `tls_client_ca_file` at it. `make compose-up-mtls` creates certificates in `deploy/certs/` (git-ignored) and starts the compose stack with mutual TLS (`docker-compose.mtls.yml`), mounting only the files each container needs. The keys stay `0600` and owned by you; the overlay runs the server and agent containers as your UID/GID (`PHEROMONE_UID`/`PHEROMONE_GID`, set by the make target) so they can read them on Linux hosts as well as Docker Desktop.
+
+### Agent enrolment (join tokens)
+
+Instead of copying a certificate to each agent, an agent can enrol itself: it proves a one-time join token, the server signs a certificate for it from its CA, and the agent saves the certificate and connects with mutual TLS. Pre-generated certificates keep working alongside enrolment.
+
+| Server key (`server.enrollment.*`) | Default | Description |
+|------|---------|-------------|
+| `enabled` | `false` | Turn enrolment on. Requires mutual TLS (`tls_cert_file`, `tls_key_file`, `tls_client_ca_file`). |
+| `ca_cert_file` | `server.tls_client_ca_file` | CA that signs enrolled agents' certificates. It must be trusted by `tls_client_ca_file`. |
+| `ca_key_file` | — (required) | That CA's private key. The server refuses to start if group or others can read it. |
+| `server_ca_file` | `ca_cert_file` | CA that signed the server certificate; join tokens pin it. Needed only if the server certificate comes from a different CA. |
+| `cert_ttl` | `2160h` (90 days) | Lifetime of enrolled certificates. There is no automatic renewal yet: re-enrol before they expire. |
+| `token_ttl` | `1h` | Default lifetime of new join tokens (at most 168h). |
+
+1. An admin creates a token for one agent name: `pheromone-ctl enroll token create --agent agent-02 [--ttl 30m]`. The token is shown once and looks like `<id>.<secret>.<ca-sha256>`. The last part pins the server CA, so the agent can check the server before it sends the token. `enroll token list` and `enroll token revoke <id>` manage tokens.
+2. The agent gets the token through `--enroll-token`, `PHEROMONE_ENROLL_TOKEN` or `agent.enrollment_token`, and needs `agent.tls_cert_file`, `tls_key_file` and `tls_ca_cert_file` set to where its files should go. When the certificate file does not exist, it generates its own key (the key never leaves the agent), checks the server CA against the pin, sends a certificate signing request with the token, and writes its key (`0600`), certificate and the server CA. Its agent ID is the agent name (`agent.id`, else `agent.name`, else the hostname), which must match the token. Later starts find the certificate and skip enrolment.
+3. The server signs a client-only certificate only if the token is unused, unexpired, unrevoked and for that name, the name is not already enrolled, and no agent with that name is online. A token for another name is refused and stays usable by the right agent. Anything else is refused with `PermissionDenied`, logged, audited (`agent.enroll`, `denied`) and listed by `pheromone-ctl enroll list`, which also lists enrolled agents.
+
+Tokens and enrolment records are kept in server memory until persistence lands (FEAT-2): a restart drops unused tokens and forgets who enrolled, so after a restart a new token for an enrolled name is accepted unless that agent is online again. The mutual TLS clash rule still refuses a second certificate for an online agent. Prefer pre-generated certificates from your own CA where you already have a way to distribute them; use enrolment when agents come and go. Cloud instance identity (enrolling allowlisted cloud machines without a token) is planned as FEAT-9.
+
+`make compose-up-mtls` turns enrolment on in the compose overlay, and `make compose-enroll-demo` creates a token for `agent-02` and starts an agent that enrols with it (files in `deploy/enrolled/`, git-ignored).
 
 ### `agent.distribution` settings
 

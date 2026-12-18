@@ -55,8 +55,18 @@ testing and logs a `SECURITY WARNING`; insecure and server-only TLS deployments
 loopback). `pheromone-server certs init` creates development certificates only;
 production deployments bring their own CA.
 
-**Planned**: automatic certificate enrolment for agents, cloud instance
-identity, gRPC authorisation policy checks, and TLS for the stream port 4427.
+**Agent enrolment** (optional, `server.enrollment`): an admin creates a one-time
+join token for an agent name; an agent without a certificate uses it to get one
+signed by the server CA. The agent generates its own key and checks the server
+against the CA hash pinned in the token before sending it. Reused, expired,
+revoked or mismatched tokens, already-enrolled names and names that are online
+are refused, logged and audited. When enrolment is on, the server holds the CA
+private key: protect it like any CA key (the server refuses a key readable by
+group or others), and keep enrolment off where certificates come from your own
+PKI. Tokens and enrolment records are in memory until persistence lands.
+
+**Planned**: certificate renewal, cloud instance identity for enrolment,
+gRPC authorisation policy checks, and TLS for the stream port 4427.
 
 #### Webhook Signatures
 

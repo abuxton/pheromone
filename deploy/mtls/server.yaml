@@ -5,3 +5,9 @@ server:
   tls_cert_file: /etc/pheromone/tls/server.pem
   tls_key_file: /etc/pheromone/tls/server-key.pem
   tls_client_ca_file: /etc/pheromone/tls/ca.pem
+  # Agent enrolment (FEAT-8): agents without a certificate can enrol with a
+  # join token from `pheromone-ctl enroll token create`. The dev CA key is
+  # mounted for this; see make compose-enroll-demo.
+  enrollment:
+    enabled: true
+    ca_key_file: /etc/pheromone/tls/ca-key.pem
