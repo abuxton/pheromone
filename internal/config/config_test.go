@@ -125,6 +125,46 @@ func TestLoadServerConfig_MultipleFiles_MergeOrder(t *testing.T) {
 	}
 }
 
+// BUG-1: the ui: section of server config files must reach the merged config.
+func TestLoadServerConfig_UISectionMerged(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "00-base.yaml", `
+ui:
+  port: 18081
+  secret_key: base-secret
+  token_ttl: 1h
+  users:
+    - username: bob
+      password_hash: "$2a$12$abcdefghijklmnopqrstuuOkZ9WnF0lXQ4f1Uq9Q3o0p1q2r3s4t5u"
+      role: admin
+  allowed_origins: ["https://ui.example.com"]
+`)
+	writeFile(t, dir, "10-override.yaml", `
+ui:
+  port: 18082
+`)
+
+	cfg, err := config.LoadServerConfig(dir)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.UI.Port != 18082 {
+		t.Errorf("ui.port: want 18082 from the later file, got %d", cfg.UI.Port)
+	}
+	if cfg.UI.SecretKey != "base-secret" {
+		t.Errorf("ui.secret_key: want %q from the base file, got %q", "base-secret", cfg.UI.SecretKey)
+	}
+	if cfg.UI.TokenTTL != time.Hour {
+		t.Errorf("ui.token_ttl: want 1h, got %v", cfg.UI.TokenTTL)
+	}
+	if len(cfg.UI.Users) != 1 || cfg.UI.Users[0].Username != "bob" {
+		t.Errorf("ui.users: want [bob], got %+v", cfg.UI.Users)
+	}
+	if len(cfg.UI.AllowedOrigins) != 1 {
+		t.Errorf("ui.allowed_origins: want 1 entry, got %v", cfg.UI.AllowedOrigins)
+	}
+}
+
 func TestLoadServerConfig_TwinsAppended(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, dir, "a-twins.yaml", `
