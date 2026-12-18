@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/abuxton/pheromone.git",
       "provider": "github",
-      "revision": "b288877f904d8d40c364d4ac7e472955ca41c7ed"
+      "revision": "81a1f5bb2e98688fa9511b22ad8c30b3897acbf5"
     }
   },
   "layout": {
@@ -85,18 +85,18 @@
       "sources": [
         {
           "path": "internal/api/server.go",
-          "line": 508,
-          "end_line": 566
+          "line": 529,
+          "end_line": 585
         },
         {
           "path": "internal/api/server.go",
-          "line": 578,
-          "end_line": 613
+          "line": 586,
+          "end_line": 655
         },
         {
-          "path": "internal/api/enrollment.go",
-          "line": 65,
-          "end_line": 125
+          "path": "internal/api/middleware.go",
+          "line": 28,
+          "end_line": 63
         }
       ]
     },
@@ -110,18 +110,18 @@
       "sources": [
         {
           "path": "internal/grpcserver/server.go",
-          "line": 72,
-          "end_line": 151
+          "line": 66,
+          "end_line": 115
         },
         {
           "path": "internal/grpcserver/registry.go",
           "line": 96,
-          "end_line": 158
+          "end_line": 162
         },
         {
           "path": "internal/grpcserver/identity.go",
-          "line": 39,
-          "end_line": 66
+          "line": 38,
+          "end_line": 54
         }
       ]
     },
@@ -131,22 +131,22 @@
       "label": "Enrollment service",
       "sublabel": ":4426 · GetServerCA, Enroll",
       "tag": "optional · server.enrollment",
-      "explanation": "Registered on the gRPC listener only when server.enrollment is enabled, which requires mutual TLS. Enroll signs a 90-day client certificate for the CSR's name only with an unused, unexpired, unrevoked join token for that name, and only if the name is not already enrolled or online. Tokens and enrolment records are in memory; refusals are logged and audited.",
+      "explanation": "Registered on the gRPC listener only when server.enrollment is enabled, which requires mutual TLS. Enroll signs a 90-day client certificate for the CSR's name only with an unused, unexpired, unrevoked join token for that name, and only if the name is not already enrolled or online. Tokens and enrolment records are in memory; refusals are logged and audited. Join tokens (secret hashes) and enrolment records are stored in PostgreSQL; a token is marked used there with a conditional update, so the database enforces single use.",
       "sources": [
         {
           "path": "internal/enroll/service.go",
-          "line": 201,
-          "end_line": 266
+          "line": 222,
+          "end_line": 299
         },
         {
           "path": "internal/enroll/tokens.go",
-          "line": 118,
-          "end_line": 147
+          "line": 213,
+          "end_line": 277
         },
         {
-          "path": "internal/pki/sign.go",
-          "line": 34,
-          "end_line": 51
+          "path": "cmd/pheromone-server/enrollment.go",
+          "line": 24,
+          "end_line": 90
         }
       ]
     },
@@ -154,23 +154,48 @@
       "id": "state",
       "type": "database",
       "label": "In-memory state",
-      "sublabel": "agents, twins, users, audit",
-      "explanation": "Maps held by *api.Server behind a RWMutex. Seeded with demo data at startup; nothing is persisted.",
+      "sublabel": "cache · write-through",
+      "explanation": "Maps held by *api.Server behind a RWMutex. Loaded from PostgreSQL at startup; every change is saved first and applied to memory only if the save succeeded (503 / Unavailable otherwise). Heartbeat times are saved at most every 30s. Without a database it is in memory only.",
       "sources": [
         {
           "path": "internal/api/server.go",
-          "line": 46,
-          "end_line": 69
+          "line": 28,
+          "end_line": 96
+        },
+        {
+          "path": "internal/api/store.go",
+          "line": 93,
+          "end_line": 185
         },
         {
           "path": "internal/api/registry.go",
           "line": 50,
-          "end_line": 136
+          "end_line": 146
+        }
+      ]
+    },
+    {
+      "id": "postgres",
+      "type": "database",
+      "label": "PostgreSQL",
+      "sublabel": ":5432 · server state",
+      "tag": "FEAT-2",
+      "explanation": "pgx/v5 pool. Embedded migrations run at startup under an advisory lock. Holds agents, groups, users, API key hashes, the audit log, twins, changesets, skills, connections, and enrolment tokens and records. Compose runs postgres:16 bound to 127.0.0.1; configured by server.database.url or PHEROMONE_DATABASE_URL.",
+      "sources": [
+        {
+          "path": "internal/storage/postgres/postgres.go",
+          "line": 47,
+          "end_line": 109
         },
         {
-          "path": "cmd/pheromone-server/main.go",
-          "line": 362,
-          "end_line": 363
+          "path": "internal/storage/postgres/migrations/0001_initial.up.sql",
+          "line": 1,
+          "end_line": 74
+        },
+        {
+          "path": "cmd/pheromone-server/database.go",
+          "line": 20,
+          "end_line": 62
         }
       ]
     },
@@ -182,18 +207,13 @@
       "sources": [
         {
           "path": "internal/api/registry.go",
-          "line": 138,
-          "end_line": 183
+          "line": 185,
+          "end_line": 240
         },
         {
           "path": "cmd/pheromone-server/main.go",
-          "line": 391,
-          "end_line": 391
-        },
-        {
-          "path": "cmd/pheromone-server/main.go",
-          "line": 473,
-          "end_line": 478
+          "line": 399,
+          "end_line": 399
         }
       ]
     },
@@ -346,6 +366,19 @@
       "to": "enroll",
       "label": "CA key signs CSRs",
       "variant": "security"
+    },
+    {
+      "id": "state-postgres",
+      "from": "state",
+      "to": "postgres",
+      "label": "write-through · load at start",
+      "variant": "emphasis"
+    },
+    {
+      "id": "enroll-postgres",
+      "from": "enroll",
+      "to": "postgres",
+      "label": "tokens + records"
     }
   ],
   "cards": [
@@ -354,7 +387,7 @@
       "title": "Two listeners, one store",
       "items": [
         "serve starts gRPC :4426 and HTTP :8081 together; either failing stops both",
-        "gRPC registry writes agents into the same api.Server the REST API reads"
+        "gRPC registry and REST API share one api.Server, written through to PostgreSQL"
       ]
     },
     {
@@ -363,16 +396,17 @@
       "items": [
         "gRPC is plaintext until server TLS files are set",
         "HTTP falls back to admin/admin and a default secret, with warnings",
-        "enrolment is off by default; when on, only Enrollment RPCs work without a client certificate"
+        "enrolment is off by default; when on, only Enrollment RPCs work without a client certificate",
+        "compose PostgreSQL uses sslmode=disable on the compose network"
       ]
     },
     {
       "dot": "amber",
       "title": "Present but not wired on main",
       "items": [
-        "internal/store (etcd/hybrid), NATS log handler, hooks, notification: no runtime caller",
-        "compose starts etcd and NATS (Postgres by profile); the server does not connect to them",
-        "join tokens and enrolment records are in memory until persistence (FEAT-2)"
+        "NATS log handler, hooks, notification: no runtime caller",
+        "compose starts NATS; the server does not connect to it",
+        "without a database URL the server runs in memory and warns"
       ]
     }
   ]

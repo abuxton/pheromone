@@ -19,20 +19,18 @@ build: ## Build all packages and CLI binaries
 	go build -o dist/pheromone-ctl    ./cmd/pheromone-ctl
 
 .PHONY: test
-test: ## Run all tests (without etcd)
-	go test -v ./benchmark -run TestMemoryCacheHitRatio
-	go test -v ./benchmark -run TestNoDataLossOnWriteFailure
-	go test -v -race ./internal/config/...
+test: ## Run all tests with the race detector (PostgreSQL tests skip without PHEROMONE_TEST_DATABASE_URL)
+	go test -race $$(go list ./... | grep -v '/benchmark$$')
+
+.PHONY: test-postgres
+test-postgres: compose-env ## Run the tests against the compose PostgreSQL (starts it if needed)
+	docker compose up -d --wait postgres
+	. ./.env && PHEROMONE_TEST_DATABASE_URL="postgres://$${POSTGRES_USER:-pheromone}:$${POSTGRES_PASSWORD}@127.0.0.1:5432/$${POSTGRES_DB:-pheromone}?sslmode=disable" \
+	  go test -race -count=1 ./internal/storage/... ./internal/api/...
 
 .PHONY: test-grpc-spike
 test-grpc-spike: ## Run ADR-003 gRPC spike validation tests (1000-agent load, latency, throughput)
 	go test -v -timeout 180s ./benchmark -run '^TestGRPC'
-
-.PHONY: test-etcd
-test-etcd: ## Run etcd integration tests (requires running etcd)
-	go test -v ./benchmark -run TestEtcd
-	go test -v ./benchmark -run TestHybrid
-	go test -v ./benchmark -run TestServerRecoveryTime
 
 .PHONY: bench
 bench: ## Run all benchmarks
@@ -41,53 +39,6 @@ bench: ## Run all benchmarks
 .PHONY: bench-grpc
 bench-grpc: ## Run ADR-003 gRPC spike benchmarks (Register throughput, TelemetryStream throughput)
 	go test -bench=BenchmarkGRPC -run='^$' ./benchmark -benchmem -benchtime=200x
-
-.PHONY: bench-memory
-bench-memory: ## Run memory benchmarks only
-	go test -bench=BenchmarkMemory ./benchmark -benchmem -benchtime=1000x
-
-.PHONY: bench-etcd
-bench-etcd: ## Run etcd benchmarks only (requires running etcd)
-	go test -bench=BenchmarkEtcd ./benchmark -benchmem -benchtime=100x
-
-.PHONY: bench-hybrid
-bench-hybrid: ## Run hybrid store benchmarks (requires running etcd)
-	go test -bench=BenchmarkHybrid ./benchmark -benchmem -benchtime=100x
-
-.PHONY: etcd-up
-etcd-up: ## Start etcd using Docker Compose
-	docker compose up -d etcd
-	@echo "Waiting for etcd to be ready..."
-	@sleep 3
-	@curl -s http://localhost:2379/health || echo "etcd not ready yet"
-
-.PHONY: etcd-down
-etcd-down: ## Stop etcd
-	docker compose stop etcd
-
-.PHONY: etcd-clean
-etcd-clean: ## Stop etcd and remove volumes
-	docker compose down -v
-
-.PHONY: etcd-logs
-etcd-logs: ## Show etcd logs
-	docker compose logs -f etcd
-
-.PHONY: validate
-validate: etcd-up ## Run full validation suite (starts etcd, runs all tests)
-	@echo "Running validation tests..."
-	@sleep 3
-	@go test -v ./benchmark -run Test || true
-	@echo ""
-	@echo "Validation complete. Check ADR/adr-002-performance-validation.md for results."
-
-.PHONY: validate-offline
-validate-offline: ## Run validation tests that don't require etcd
-	@echo "Running offline validation tests..."
-	@go test -v ./benchmark -run TestMemoryCacheHitRatio
-	@go test -v ./benchmark -run TestNoDataLossOnWriteFailure
-	@echo ""
-	@echo "Offline validation complete."
 
 .PHONY: vagrant-up
 vagrant-up: ## Start all Vagrant VMs (server + agent-ubuntu + agent-debian)
@@ -129,8 +80,16 @@ vagrant-reload: ## Restart all Vagrant VMs
 compose-build: ## Build all Docker Compose images (server, agent, ctl)
 	docker compose build
 
+.PHONY: compose-env
+compose-env: ## Create .env with a random PostgreSQL password if it does not exist (never overwrites)
+	@if [ ! -f .env ]; then \
+	  umask 077 && cp .env.example .env && \
+	  sed -i.bak "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$$(openssl rand -hex 24)/" .env && rm -f .env.bak && \
+	  echo "Created .env with a random POSTGRES_PASSWORD"; \
+	fi
+
 .PHONY: compose-up
-compose-up: ## Start core services (etcd, NATS, server, agents, Prometheus, Grafana)
+compose-up: compose-env ## Start core services (PostgreSQL, NATS, server with demo data, agents, Prometheus, Grafana)
 	docker compose up -d
 
 .PHONY: compose-certs
@@ -140,28 +99,28 @@ compose-certs: ## Create dev mTLS certificates in deploy/certs (idempotent; dev 
 	@# your UID/GID so they can read them on Linux hosts too.
 
 .PHONY: compose-up-mtls
-compose-up-mtls: compose-certs ## Start core services with mutual TLS on the gRPC control plane (ADR-014)
+compose-up-mtls: compose-env compose-certs ## Start core services with mutual TLS on the gRPC control plane (ADR-014)
 	PHEROMONE_UID=$$(id -u) PHEROMONE_GID=$$(id -g) docker compose -f docker-compose.yml -f docker-compose.mtls.yml up -d
 
 .PHONY: compose-enroll-demo
 compose-enroll-demo: ## Enrol agent-02 with a join token on the mTLS stack (after compose-up-mtls; dev only)
 	PHEROMONE_UID=$$(id -u) PHEROMONE_GID=$$(id -g) ./deploy/mtls/enroll-demo.sh
 
-.PHONY: compose-up-postgres
-compose-up-postgres: ## Start core services + PostgreSQL dataplane (ADR-016)
-	docker compose --profile postgres up -d
-
 .PHONY: compose-up-full
-compose-up-full: ## Start all services including PostgreSQL and pheromone-ctl testing container
-	docker compose --profile postgres --profile testing up -d
+compose-up-full: compose-env ## Start all services including the pheromone-ctl testing container
+	docker compose --profile testing up -d
+
+.PHONY: db-psql
+db-psql: ## Open psql on the compose PostgreSQL database
+	docker compose exec postgres sh -c 'psql -U "$$POSTGRES_USER" "$$POSTGRES_DB"'
 
 .PHONY: compose-down
 compose-down: ## Stop all Docker Compose services
-	docker compose --profile postgres --profile testing down
+	docker compose --profile testing down
 
 .PHONY: compose-clean
 compose-clean: ## Stop all services and remove volumes
-	docker compose --profile postgres --profile testing down -v
+	docker compose --profile testing down -v
 
 .PHONY: compose-ps
 compose-ps: ## Show status of all Docker Compose services
@@ -181,7 +140,7 @@ compose-logs-agents: ## Follow pheromone-agent logs
 
 .PHONY: compose-validate
 compose-validate: ## Validate the docker-compose.yml configuration
-	docker compose --profile postgres --profile testing config --quiet
+	docker compose --profile testing config --quiet
 
 .PHONY: proto-lint
 proto-lint: ## Lint proto files with buf

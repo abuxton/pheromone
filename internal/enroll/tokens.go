@@ -3,11 +3,12 @@
 // Enrollment gRPC service that signs an agent's CSR from the server CA, and
 // the records of who enrolled and who was refused.
 //
-// State is held in memory: a server restart drops unused tokens and forgets
-// enrolment records until persistence lands (FEAT-2).
+// State is held in memory and, when a Store is set (FEAT-2), saved there so
+// tokens and enrolment records survive a restart. Refusals stay in memory.
 package enroll
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -22,11 +23,14 @@ import (
 // Token errors. They are reported in the audit log; clients get a generic
 // refusal so a caller cannot probe which tokens exist.
 var (
-	ErrTokenInvalid  = errors.New("join token is malformed or unknown")
-	ErrTokenUsed     = errors.New("join token was already used")
-	ErrTokenExpired  = errors.New("join token has expired")
-	ErrTokenRevoked  = errors.New("join token was revoked")
-	ErrTokenMismatch = errors.New("join token is for a different agent name")
+	ErrTokenInvalid = errors.New("join token is malformed or unknown")
+	ErrTokenUsed    = errors.New("join token was already used")
+	// ErrStoreUnavailable means a change could not be saved, so it was not
+	// made; the caller may try again.
+	ErrStoreUnavailable = errors.New("enrolment state could not be saved")
+	ErrTokenExpired     = errors.New("join token has expired")
+	ErrTokenRevoked     = errors.New("join token was revoked")
+	ErrTokenMismatch    = errors.New("join token is for a different agent name")
 )
 
 // TokenInfo describes a join token without its secret.
@@ -48,11 +52,37 @@ type token struct {
 	revoked    bool
 }
 
-// Tokens is an in-memory store of one-time join tokens. It is safe for
-// concurrent use.
+// Store persists enrolment state (FEAT-2): join tokens (secret hashes only)
+// and enrolment records. Implementations must be safe for concurrent use.
+type Store interface {
+	SaveToken(ctx context.Context, t StoredToken) error
+	// UseToken marks a stored token used only if it is neither used nor
+	// revoked there, and reports whether it did. The database, not only this
+	// process, then guarantees a token enrols one agent.
+	UseToken(ctx context.Context, t StoredToken) (bool, error)
+	SaveRecord(ctx context.Context, r Record) error
+	LoadTokens(ctx context.Context) ([]StoredToken, error)
+	LoadRecords(ctx context.Context) ([]Record, error)
+}
+
+// StoredToken is a join token as stored: its description and the SHA-256 of
+// its secret, never the secret.
+type StoredToken struct {
+	Info       TokenInfo
+	SecretHash []byte
+	Used       bool
+	Revoked    bool
+}
+
+// storeTimeout bounds one Store call.
+const storeTimeout = 5 * time.Second
+
+// Tokens holds one-time join tokens in memory and, with a Store, saves every
+// change there before making it. It is safe for concurrent use.
 type Tokens struct {
 	mu     sync.Mutex
 	tokens map[string]*token
+	store  Store
 }
 
 // NewTokens returns an empty token store.
@@ -84,9 +114,66 @@ func (t *Tokens) Create(agentName string, ttl time.Duration, createdBy string, n
 		secretHash: sha256.Sum256([]byte(secret)),
 	}
 	t.mu.Lock()
+	defer t.mu.Unlock()
+	if err := t.save(tok); err != nil {
+		return TokenInfo{}, "", err
+	}
 	t.tokens[id] = tok
-	t.mu.Unlock()
 	return tok.describe(now), id + "." + secret, nil
+}
+
+// save writes tok to the Store, if there is one. t.mu must be held.
+func (t *Tokens) save(tok *token) error {
+	if t.store == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
+	defer cancel()
+	if err := t.store.SaveToken(ctx, tok.stored()); err != nil {
+		return fmt.Errorf("%w: save token: %w", ErrStoreUnavailable, err)
+	}
+	return nil
+}
+
+// use saves tok (already marked used) only if the stored token is still
+// unused. It returns ErrTokenUsed when the store says it was used.
+func (t *Tokens) use(tok *token) error {
+	if t.store == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
+	defer cancel()
+	ok, err := t.store.UseToken(ctx, tok.stored())
+	if err != nil {
+		return fmt.Errorf("%w: use token: %w", ErrStoreUnavailable, err)
+	}
+	if !ok {
+		return ErrTokenUsed
+	}
+	return nil
+}
+
+func (tok *token) stored() StoredToken {
+	info := tok.info
+	info.State = ""
+	return StoredToken{Info: info, SecretHash: append([]byte(nil), tok.secretHash[:]...), Used: tok.used, Revoked: tok.revoked}
+}
+
+// restore loads stored tokens and makes later changes go to st.
+func (t *Tokens) restore(st Store, stored []StoredToken) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for _, s := range stored {
+		if len(s.SecretHash) != sha256.Size {
+			return fmt.Errorf("enroll: stored token %s has a bad secret hash", s.Info.ID)
+		}
+		tok := &token{info: s.Info, used: s.Used, revoked: s.Revoked}
+		tok.info.State = ""
+		copy(tok.secretHash[:], s.SecretHash)
+		t.tokens[s.Info.ID] = tok
+	}
+	t.store = st
+	return nil
 }
 
 // List describes every token, without secrets.
@@ -100,15 +187,23 @@ func (t *Tokens) List(now time.Time) []TokenInfo {
 	return out
 }
 
-// Revoke stops a token from being used. It reports whether the token exists.
-func (t *Tokens) Revoke(id string) bool {
+// Revoke stops a token from being used. It reports whether the token exists,
+// and an error when the change could not be saved (the token is then not
+// revoked).
+func (t *Tokens) Revoke(id string) (bool, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	tok, ok := t.tokens[id]
-	if ok {
-		tok.revoked = true
+	if !ok {
+		return false, nil
 	}
-	return ok
+	next := *tok
+	next.revoked = true
+	if err := t.save(&next); err != nil {
+		return true, err
+	}
+	*tok = next
+	return true, nil
 }
 
 // Redeem checks credential ("<id>.<secret>") for agentName and, if the token
@@ -140,10 +235,44 @@ func (t *Tokens) Redeem(credential, agentName string, now time.Time) (string, er
 	case tok.info.AgentName != agentName:
 		return "", ErrTokenMismatch
 	}
-	tok.used = true
+	next := *tok
+	next.used = true
 	at := now.UTC()
-	tok.info.UsedAt = &at
+	next.info.UsedAt = &at
+	if err := t.use(&next); err != nil {
+		if errors.Is(err, ErrTokenUsed) {
+			// Used through the database by another server: agree with it.
+			*tok = next
+		}
+		return "", err
+	}
+	*tok = next
 	return tok.info.AgentName, nil
+}
+
+// Release makes a token redeemed by credential usable again. Enroll calls it
+// when the enrolment could not be saved after the token was used, so the
+// agent can retry with the same token. If the release cannot be saved the
+// token stays used and an admin issues a new one.
+func (t *Tokens) Release(credential string) error {
+	id, _, ok := strings.Cut(credential, ".")
+	if !ok {
+		return ErrTokenInvalid
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	tok, found := t.tokens[id]
+	if !found || !tok.used {
+		return nil
+	}
+	next := *tok
+	next.used = false
+	next.info.UsedAt = nil
+	if err := t.save(&next); err != nil {
+		return err
+	}
+	*tok = next
+	return nil
 }
 
 func (tok *token) describe(now time.Time) TokenInfo {

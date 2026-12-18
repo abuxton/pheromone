@@ -82,6 +82,27 @@ type ServerSettings struct {
 	// Enrollment lets agents without a certificate obtain one with a join
 	// token (FEAT-8). It requires mutual TLS.
 	Enrollment EnrollmentSettings `json:"enrollment,omitempty" yaml:"enrollment,omitempty"`
+
+	// Database is where the server keeps its state (FEAT-2, ADR-016). Without
+	// a URL the server runs in memory and nothing survives a restart.
+	Database DatabaseSettings `json:"database,omitempty" yaml:"database,omitempty"`
+
+	// SeedDemo loads demo agents, twins and groups at startup so the UI has
+	// something to show. With a database, only when it holds no state yet.
+	// Also --seed-demo. Default: false.
+	SeedDemo bool `json:"seed_demo,omitempty" yaml:"seed_demo,omitempty"`
+}
+
+// DatabaseSettings configures the PostgreSQL database (FEAT-2).
+type DatabaseSettings struct {
+	// URL is a libpq connection string or postgres:// URL. Prefer setting it
+	// with the PHEROMONE_DATABASE_URL environment variable, which overrides
+	// this, so the password stays out of configuration files. Use
+	// sslmode=verify-full for anything but a local database.
+	URL string `json:"url,omitempty" yaml:"url,omitempty"`
+
+	// MaxConns is the connection pool size. Default: 10.
+	MaxConns int `json:"max_conns,omitempty" yaml:"max_conns,omitempty"`
 }
 
 // AgentConfig is the top-level configuration for a Pheromone agent.

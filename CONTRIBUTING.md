@@ -11,7 +11,7 @@ go mod download
 make deps
 ```
 
-**Requirements**: Go 1.26+ (version pinned in `go.mod`), Docker (for etcd/NATS integration tests), Make
+**Requirements**: Go 1.26+ (version pinned in `go.mod`), Docker (for the PostgreSQL integration tests and the compose stack), Make
 
 ## Branch Naming
 
@@ -46,8 +46,8 @@ Examples:
 4. **Run the test suite**:
    ```bash
    make test              # unit tests + race detector
+   make test-postgres     # the same plus the PostgreSQL integration tests (Docker)
    make lint              # golangci-lint
-   make validate-offline  # offline validation suite
    ```
 5. **Open a PR** targeting `main`; it is squash-merged once required checks pass
 
@@ -75,17 +75,14 @@ See `docs/adr/INDEX.md` for the full ADR inventory.
 
 ```bash
 make test              # Unit tests with race detector
+make test-postgres     # Also runs the PostgreSQL integration tests (starts the compose database)
 make test-grpc-spike   # gRPC load tests
-make validate-offline  # Offline validation (no Docker needed)
-make validate          # Full suite (requires Docker for etcd)
 ```
 
-Integration tests require Docker:
-```bash
-make etcd-up
-go test ./... -tags integration
-make etcd-down
-```
+The PostgreSQL integration tests in `internal/storage/postgres` run when
+`PHEROMONE_TEST_DATABASE_URL` points at a database (each test uses its own schema
+and drops it afterwards); otherwise they skip. CI runs them against a `postgres:16`
+service container and fails if the variable is missing.
 
 ## Reporting Issues
 

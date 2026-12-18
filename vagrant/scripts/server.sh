@@ -3,8 +3,8 @@
 # ADR-012: Vagrant Testing Environment
 #
 # Configures the server VM:
-#   - Starts etcd via docker compose (reuses project docker-compose.yml)
-#   - Verifies etcd health
+#   - Starts PostgreSQL via docker compose (reuses project docker-compose.yml)
+#   - Waits for PostgreSQL to accept connections
 #   - Builds pheromone-server binary
 #   - Writes a default UI configuration file
 #   - Installs and starts the pheromone-ui systemd service (management UI)
@@ -19,9 +19,9 @@ set -euo pipefail
 SERVER_IP="${SERVER_IP:-192.168.56.10}"
 UI_PORT="${UI_PORT:-8081}"
 PROJECT_DIR="/home/vagrant/pheromone"
-ETCD_HEALTH_URL="http://${SERVER_IP}:2379/health"
 UI_HEALTH_URL="http://127.0.0.1:${UI_PORT}/api/v1/health"
-ETCD_RETRY_SECS=30
+DB_RETRY_SECS=60
+DB_ENV_FILE="/etc/pheromone/server/database.env"
 UI_CONFIG_DIR="/etc/pheromone/server"
 UI_BINARY="/usr/local/bin/pheromone-server"
 UI_SERVICE="pheromone-ui"
@@ -37,26 +37,42 @@ if ! command -v go &>/dev/null; then
 fi
 log "Go version: $(go version)"
 
-# ── etcd via Docker Compose ──────────────────────────────────────────────────
+# ── PostgreSQL via Docker Compose (FEAT-2, ADR-016) ──────────────────────────
+# The server keeps its state in PostgreSQL. Compose binds it to 127.0.0.1:5432
+# inside the VM; .env (git-ignored) gets a random password on first run.
 if [[ ! -f "${PROJECT_DIR}/docker-compose.yml" ]]; then
-  log "WARNING: ${PROJECT_DIR}/docker-compose.yml not found — skipping etcd start."
-  log "Mount the project directory and re-provision to start etcd."
+  log "WARNING: ${PROJECT_DIR}/docker-compose.yml not found — skipping PostgreSQL start."
+  log "Mount the project directory and re-provision to start PostgreSQL."
 else
-  log "Starting etcd via docker compose..."
   cd "${PROJECT_DIR}"
-  docker compose up -d etcd 2>&1 || docker-compose up -d etcd 2>&1
-  log "Waiting up to ${ETCD_RETRY_SECS}s for etcd to become healthy..."
-  for i in $(seq 1 "${ETCD_RETRY_SECS}"); do
-    if curl -sf "${ETCD_HEALTH_URL}" > /dev/null 2>&1; then
-      log "etcd is healthy at ${ETCD_HEALTH_URL}"
+  if [[ ! -f .env ]]; then
+    (umask 077 && cp .env.example .env)
+    sed -i "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 24)/" .env
+    log "Created ${PROJECT_DIR}/.env with a random POSTGRES_PASSWORD"
+  fi
+  log "Starting PostgreSQL via docker compose..."
+  docker compose up -d postgres 2>&1
+  log "Waiting up to ${DB_RETRY_SECS}s for PostgreSQL to accept connections..."
+  for i in $(seq 1 "${DB_RETRY_SECS}"); do
+    if docker compose exec -T postgres sh -c 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > /dev/null 2>&1; then
+      log "PostgreSQL is ready"
       break
     fi
-    if [[ "${i}" -eq "${ETCD_RETRY_SECS}" ]]; then
-      log "WARNING: etcd did not become healthy after ${ETCD_RETRY_SECS}s."
-      log "Check: docker compose logs etcd"
+    if [[ "${i}" -eq "${DB_RETRY_SECS}" ]]; then
+      log "WARNING: PostgreSQL did not become ready after ${DB_RETRY_SECS}s."
+      log "Check: docker compose logs postgres"
     fi
     sleep 1
   done
+  # Database URL for the systemd service (readable by root only).
+  set -a
+  # shellcheck disable=SC1091
+  . ./.env
+  set +a
+  mkdir -p "$(dirname "${DB_ENV_FILE}")"
+  (umask 077 && printf 'PHEROMONE_DATABASE_URL=postgres://%s:%s@127.0.0.1:5432/%s?sslmode=disable\n' \
+    "${POSTGRES_USER:-pheromone}" "${POSTGRES_PASSWORD}" "${POSTGRES_DB:-pheromone}" > "${DB_ENV_FILE}")
+  log "Database URL written to ${DB_ENV_FILE}"
 fi
 
 # ── Build pheromone-server binary ────────────────────────────────────────────
@@ -119,7 +135,9 @@ After=network.target
 Type=simple
 User=vagrant
 Group=vagrant
-ExecStart=${UI_BINARY} serve --config-path ${UI_CONFIG_DIR} --ui-port ${UI_PORT}
+ExecStart=${UI_BINARY} serve --config-path ${UI_CONFIG_DIR} --ui-port ${UI_PORT} --seed-demo
+# PostgreSQL URL (FEAT-2); without it the server runs in memory.
+EnvironmentFile=-${DB_ENV_FILE}
 Restart=on-failure
 RestartSec=5
 StandardOutput=journal
@@ -153,32 +171,41 @@ fi
 # ── Helper commands (server VM) ─────────────────────────────────────────────
 log "Installing server helper commands..."
 
-cat > /usr/local/bin/ph-etcd-health <<SCRIPT
+cat > /usr/local/bin/ph-db-health <<'SCRIPT'
 #!/usr/bin/env bash
-curl -sf "http://${SERVER_IP}:2379/health"
+cd /home/vagrant/pheromone
+docker compose exec -T postgres sh -c 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 SCRIPT
 
-cat > /usr/local/bin/ph-etcd-up <<SCRIPT
+cat > /usr/local/bin/ph-db-up <<'SCRIPT'
 #!/usr/bin/env bash
 set -euo pipefail
 cd /home/vagrant/pheromone
-docker compose up -d etcd
+docker compose up -d postgres
 SCRIPT
 
-cat > /usr/local/bin/ph-etcd-down <<SCRIPT
+cat > /usr/local/bin/ph-db-down <<'SCRIPT'
 #!/usr/bin/env bash
 set -euo pipefail
 cd /home/vagrant/pheromone
-docker compose stop etcd
+docker compose stop postgres
 SCRIPT
 
-cat > /usr/local/bin/ph-test-etcd <<SCRIPT
+cat > /usr/local/bin/ph-db-psql <<'SCRIPT'
 #!/usr/bin/env bash
-set -euo pipefail
-export PATH="/usr/local/go/bin:\${PATH}"
-export ETCD_ENDPOINT="http://${SERVER_IP}:2379"
 cd /home/vagrant/pheromone
-exec go test -v ./benchmark/... -run 'TestEtcd|TestHybrid|TestServerRecoveryTime'
+exec docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" "$POSTGRES_DB"'
+SCRIPT
+
+cat > /usr/local/bin/ph-test-postgres <<'SCRIPT'
+#!/usr/bin/env bash
+# Run the PostgreSQL integration tests against the VM's database.
+set -euo pipefail
+export PATH="/usr/local/go/bin:${PATH}"
+cd /home/vagrant/pheromone
+set -a; . ./.env; set +a
+export PHEROMONE_TEST_DATABASE_URL="postgres://${POSTGRES_USER:-pheromone}:${POSTGRES_PASSWORD}@127.0.0.1:5432/${POSTGRES_DB:-pheromone}?sslmode=disable"
+exec go test -v -count=1 ./internal/storage/... ./internal/api/...
 SCRIPT
 
 cat > /usr/local/bin/ph-ui-health <<SCRIPT
@@ -213,17 +240,18 @@ systemctl status ${UI_SERVICE} --no-pager -l
 SCRIPT
 
 chmod +x \
-  /usr/local/bin/ph-etcd-health \
-  /usr/local/bin/ph-etcd-up \
-  /usr/local/bin/ph-etcd-down \
-  /usr/local/bin/ph-test-etcd \
+  /usr/local/bin/ph-db-health \
+  /usr/local/bin/ph-db-up \
+  /usr/local/bin/ph-db-down \
+  /usr/local/bin/ph-db-psql \
+  /usr/local/bin/ph-test-postgres \
   /usr/local/bin/ph-ui-health \
   /usr/local/bin/ph-ui-status \
   /usr/local/bin/ph-ui-logs \
   /usr/local/bin/ph-ui-restart
 
 log "Server provisioning complete."
-log "  etcd:         curl ${ETCD_HEALTH_URL}"
+log "  PostgreSQL:   ph-db-health, ph-db-psql (state persists across ph-ui-restart)"
 log "  Management UI: http://localhost:${UI_PORT}  (forwarded from VM port ${UI_PORT})"
 log "  Credentials:  admin / admin  (or viewer / viewer)"
 log "  SSH: vagrant ssh server"

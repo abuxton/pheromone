@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -356,9 +357,16 @@ func (s *Server) handleGroups(w http.ResponseWriter, r *http.Request) {
 		if g.Members == nil {
 			g.Members = []string{}
 		}
+		s.wmu.Lock()
+		if err := s.persist(func(ctx context.Context, st Store) error { return st.SaveGroup(ctx, *g) }); err != nil {
+			s.wmu.Unlock()
+			writeStoreError(w)
+			return
+		}
 		s.mu.Lock()
 		s.groups[id] = g
 		s.mu.Unlock()
+		s.wmu.Unlock()
 		writeJSON(w, http.StatusCreated, g)
 
 	default:
@@ -386,18 +394,23 @@ func (s *Server) handleGroup(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, g)
 
 	case http.MethodPut:
-		s.mu.Lock()
-		g, ok := s.groups[id]
-		s.mu.Unlock()
-		if !ok {
-			writeError(w, http.StatusNotFound, fmt.Sprintf("group %q not found", id))
-			return
-		}
 		var req UpdateGroupRequest
 		if !decodeJSON(w, r, &req) {
 			return
 		}
-		s.mu.Lock()
+		s.wmu.Lock()
+		s.mu.RLock()
+		cur, ok := s.groups[id]
+		var g Group
+		if ok {
+			g = *cur
+		}
+		s.mu.RUnlock()
+		if !ok {
+			s.wmu.Unlock()
+			writeError(w, http.StatusNotFound, fmt.Sprintf("group %q not found", id))
+			return
+		}
 		if req.Name != "" {
 			g.Name = req.Name
 		}
@@ -408,20 +421,36 @@ func (s *Server) handleGroup(w http.ResponseWriter, r *http.Request) {
 			g.Members = req.Members
 		}
 		g.UpdatedAt = time.Now().UTC()
+		if err := s.persist(func(ctx context.Context, st Store) error { return st.SaveGroup(ctx, g) }); err != nil {
+			s.wmu.Unlock()
+			writeStoreError(w)
+			return
+		}
+		s.mu.Lock()
+		s.groups[id] = &g
 		s.mu.Unlock()
+		s.wmu.Unlock()
 		writeJSON(w, http.StatusOK, g)
 
 	case http.MethodDelete:
-		s.mu.Lock()
+		s.wmu.Lock()
+		s.mu.RLock()
 		_, ok := s.groups[id]
-		if ok {
-			delete(s.groups, id)
-		}
-		s.mu.Unlock()
+		s.mu.RUnlock()
 		if !ok {
+			s.wmu.Unlock()
 			writeError(w, http.StatusNotFound, fmt.Sprintf("group %q not found", id))
 			return
 		}
+		if err := s.persist(func(ctx context.Context, st Store) error { return st.DeleteGroup(ctx, id) }); err != nil {
+			s.wmu.Unlock()
+			writeStoreError(w)
+			return
+		}
+		s.mu.Lock()
+		delete(s.groups, id)
+		s.mu.Unlock()
+		s.wmu.Unlock()
 		w.WriteHeader(http.StatusNoContent)
 
 	default:
@@ -541,9 +570,12 @@ func (s *Server) handleUsers(w http.ResponseWriter, r *http.Request) {
 		}
 
 		key := strings.ToLower(req.Username)
-		s.mu.Lock()
-		if _, exists := s.users[key]; exists {
-			s.mu.Unlock()
+		s.wmu.Lock()
+		s.mu.RLock()
+		_, exists := s.users[key]
+		s.mu.RUnlock()
+		if exists {
+			s.wmu.Unlock()
 			writeError(w, http.StatusConflict, "user already exists")
 			return
 		}
@@ -554,8 +586,15 @@ func (s *Server) handleUsers(w http.ResponseWriter, r *http.Request) {
 			DisplayName:  req.DisplayName,
 			Email:        req.Email,
 		}
+		if err := s.persist(func(ctx context.Context, st Store) error { return st.SaveUser(ctx, *u) }); err != nil {
+			s.wmu.Unlock()
+			writeStoreError(w)
+			return
+		}
+		s.mu.Lock()
 		s.users[key] = u
 		s.mu.Unlock()
+		s.wmu.Unlock()
 
 		callerID, callerRole := "unknown", "unknown"
 		if caller != nil {
@@ -617,85 +656,126 @@ func (s *Server) handleUser(w http.ResponseWriter, r *http.Request) {
 		})
 
 	case http.MethodPut:
-		var req UpdateUserRequest
-		if !decodeJSON(w, r, &req) {
-			return
-		}
-
-		s.mu.Lock()
-		u, ok := s.users[key]
-		if !ok {
-			s.mu.Unlock()
-			writeError(w, http.StatusNotFound, fmt.Sprintf("user %q not found", username))
-			return
-		}
-
-		if req.Role != "" {
-			validRoles := map[string]bool{"admin": true, "operator": true, "observer": true, "agent": true}
-			role := strings.ToLower(req.Role)
-			if !validRoles[role] {
-				s.mu.Unlock()
-				writeError(w, http.StatusBadRequest, "role must be one of admin, operator, observer, agent")
-				return
-			}
-			u.Role = role
-		}
-		if req.DisplayName != "" {
-			u.DisplayName = req.DisplayName
-		}
-		if req.Email != "" {
-			u.Email = req.Email
-		}
-		if req.Disabled != nil {
-			u.Disabled = *req.Disabled
-		}
-		if req.Password != "" {
-			hash, err := GeneratePasswordHash(req.Password)
-			if err != nil {
-				s.mu.Unlock()
-				writeError(w, http.StatusInternalServerError, "failed to hash password")
-				return
-			}
-			u.PasswordHash = hash
-		}
-		s.mu.Unlock()
-
-		callerID, callerRole := "unknown", "unknown"
-		if caller != nil {
-			callerID, callerRole = caller.Sub, caller.Role
-		}
-		s.addAuditEntry(callerID, callerRole, "user.update", username, r.RemoteAddr, "ok", "")
-
-		writeJSON(w, http.StatusOK, UserInfo{
-			Username:    u.Username,
-			Role:        u.Role,
-			DisplayName: u.DisplayName,
-			Email:       u.Email,
-			Disabled:    u.Disabled,
-		})
+		s.handleUserUpdate(w, r, key, username, caller)
 
 	case http.MethodDelete:
-		s.mu.Lock()
-		_, ok := s.users[key]
-		if !ok {
-			s.mu.Unlock()
-			writeError(w, http.StatusNotFound, fmt.Sprintf("user %q not found", username))
-			return
-		}
-		delete(s.users, key)
-		s.mu.Unlock()
-
-		callerID, callerRole := "unknown", "unknown"
-		if caller != nil {
-			callerID, callerRole = caller.Sub, caller.Role
-		}
-		s.addAuditEntry(callerID, callerRole, "user.delete", username, r.RemoteAddr, "ok", "")
-
-		w.WriteHeader(http.StatusNoContent)
+		s.handleUserDelete(w, r, key, username, caller)
 
 	default:
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 	}
+}
+
+// handleUserUpdate serves PUT /api/v1/users/{username}: it saves the changed
+// user before applying it.
+func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request, key, username string, caller *tokenPayload) {
+	var req UpdateUserRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	role := ""
+	if req.Role != "" {
+		validRoles := map[string]bool{"admin": true, "operator": true, "observer": true, "agent": true}
+		role = strings.ToLower(req.Role)
+		if !validRoles[role] {
+			writeError(w, http.StatusBadRequest, "role must be one of admin, operator, observer, agent")
+			return
+		}
+	}
+	// Hash before taking the write lock: bcrypt is slow.
+	hash := ""
+	if req.Password != "" {
+		var err error
+		if hash, err = GeneratePasswordHash(req.Password); err != nil {
+			writeError(w, http.StatusInternalServerError, "failed to hash password")
+			return
+		}
+	}
+
+	s.wmu.Lock()
+	s.mu.RLock()
+	cur, ok := s.users[key]
+	var u config.UIUser
+	if ok {
+		u = *cur
+	}
+	s.mu.RUnlock()
+	if !ok {
+		s.wmu.Unlock()
+		writeError(w, http.StatusNotFound, fmt.Sprintf("user %q not found", username))
+		return
+	}
+	if role != "" {
+		u.Role = role
+	}
+	if req.DisplayName != "" {
+		u.DisplayName = req.DisplayName
+	}
+	if req.Email != "" {
+		u.Email = req.Email
+	}
+	if req.Disabled != nil {
+		u.Disabled = *req.Disabled
+	}
+	if hash != "" {
+		u.PasswordHash = hash
+	}
+	// Users from configuration files are not stored: the files stay their
+	// source, so a change made here lasts until the next restart.
+	if err := s.persistUser(key, func(ctx context.Context, st Store) error { return st.SaveUser(ctx, u) }); err != nil {
+		s.wmu.Unlock()
+		writeStoreError(w)
+		return
+	}
+	s.mu.Lock()
+	s.users[key] = &u
+	s.mu.Unlock()
+	s.wmu.Unlock()
+
+	callerID, callerRole := callerIdentity(caller)
+	s.addAuditEntry(callerID, callerRole, "user.update", username, r.RemoteAddr, "ok", "")
+
+	writeJSON(w, http.StatusOK, UserInfo{
+		Username:    u.Username,
+		Role:        u.Role,
+		DisplayName: u.DisplayName,
+		Email:       u.Email,
+		Disabled:    u.Disabled,
+	})
+}
+
+// handleUserDelete serves DELETE /api/v1/users/{username}.
+func (s *Server) handleUserDelete(w http.ResponseWriter, r *http.Request, key, username string, caller *tokenPayload) {
+	s.wmu.Lock()
+	s.mu.RLock()
+	_, ok := s.users[key]
+	s.mu.RUnlock()
+	if !ok {
+		s.wmu.Unlock()
+		writeError(w, http.StatusNotFound, fmt.Sprintf("user %q not found", username))
+		return
+	}
+	if err := s.persistUser(key, func(ctx context.Context, st Store) error { return st.DeleteUser(ctx, key) }); err != nil {
+		s.wmu.Unlock()
+		writeStoreError(w)
+		return
+	}
+	s.mu.Lock()
+	delete(s.users, key)
+	s.mu.Unlock()
+	s.wmu.Unlock()
+
+	callerID, callerRole := callerIdentity(caller)
+	s.addAuditEntry(callerID, callerRole, "user.delete", username, r.RemoteAddr, "ok", "")
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// callerIdentity returns the caller's subject and role for the audit log.
+func callerIdentity(caller *tokenPayload) (string, string) {
+	if caller == nil {
+		return "unknown", "unknown"
+	}
+	return caller.Sub, caller.Role
 }
 
 // handleUserAPIKeys serves GET /api/v1/users/{username}/api-keys and
@@ -763,9 +843,18 @@ func (s *Server) handleUserAPIKeys(w http.ResponseWriter, r *http.Request) {
 			KeyHash: keyHash,
 		}
 
+		s.wmu.Lock()
+		if err := s.persist(func(ctx context.Context, st Store) error {
+			return st.SaveAPIKey(ctx, StoredAPIKey{APIKey: record.APIKey, KeyHash: record.KeyHash})
+		}); err != nil {
+			s.wmu.Unlock()
+			writeStoreError(w)
+			return
+		}
 		s.mu.Lock()
 		s.apiKeys[id] = record
 		s.mu.Unlock()
+		s.wmu.Unlock()
 
 		callerID, callerRole := "unknown", "unknown"
 		if caller != nil {
@@ -798,15 +887,24 @@ func (s *Server) handleUserAPIKey(w http.ResponseWriter, r *http.Request) {
 	keyID := parts[1]
 	caller := userFromContext(r.Context())
 
-	s.mu.Lock()
+	s.wmu.Lock()
+	s.mu.RLock()
 	_, ok := s.apiKeys[keyID]
+	s.mu.RUnlock()
 	if !ok {
-		s.mu.Unlock()
+		s.wmu.Unlock()
 		writeError(w, http.StatusNotFound, fmt.Sprintf("API key %q not found", keyID))
 		return
 	}
+	if err := s.persist(func(ctx context.Context, st Store) error { return st.DeleteAPIKey(ctx, keyID) }); err != nil {
+		s.wmu.Unlock()
+		writeStoreError(w)
+		return
+	}
+	s.mu.Lock()
 	delete(s.apiKeys, keyID)
 	s.mu.Unlock()
+	s.wmu.Unlock()
 
 	callerID, callerRole := "unknown", "unknown"
 	if caller != nil {
@@ -1112,4 +1210,18 @@ func stateValueToString(v interface{}) string {
 		return ""
 	}
 	return fmt.Sprintf("%v", v)
+}
+
+// writeStoreError reports a change that could not be saved (FEAT-2).
+func writeStoreError(w http.ResponseWriter) {
+	writeError(w, http.StatusServiceUnavailable, "the change could not be saved; try again")
+}
+
+// persistUser saves a change to the user key, unless the user comes from a
+// configuration file: those are never stored (config users stay config-only).
+func (s *Server) persistUser(key string, fn func(ctx context.Context, st Store) error) error {
+	if _, fromConfig := s.configUsers[key]; fromConfig {
+		return nil
+	}
+	return s.persist(fn)
 }

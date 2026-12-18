@@ -194,7 +194,7 @@ func newClientConn(t *testing.T, addr string) *grpc.ClientConn {
 	return conn
 }
 
-// ── calculatePercentile (mirrors etcd_bench_test.go helper) ─────────────────
+// ── grpcPercentile ──────────────────────────────────────────────────────────
 
 func grpcPercentile(sorted []time.Duration, p float64) time.Duration {
 	if len(sorted) == 0 {

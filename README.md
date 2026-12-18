@@ -35,11 +35,11 @@ The project is in early development. Twenty-plus ADRs are written (see [`docs/ad
 | Capability | Status | Where / tracking |
 |---|---|---|
 | HTTP management API, web UI, SSE events, `/healthz` `/readyz` `/metrics` | ✅ Running in `pheromone-server` | `internal/api`, `ui/` (ADR-017, ADR-018) |
-| Users, roles, API keys, audit log | ✅ Running (in-memory) | `internal/api/auth.go` (ADR-015, #129) |
+| Users, roles, API keys, audit log | ✅ Running (persisted in PostgreSQL) | `internal/api/auth.go` (ADR-015, #129) |
 | `pheromone-ctl` REST client | ✅ Available | `cmd/pheromone-ctl` (Homebrew + release workflow) |
 | Skill framework, builtin + ADR-020 skills, reasoning traces | 🧩 Library only | `internal/skill` — agent loop not started ([#135](https://github.com/abuxton/pheromone/issues/135)) |
 | gRPC agent registration and heartbeat (AgentRegistry, port 4426) | ✅ Running in `pheromone-server` and `pheromone-agent run` | `internal/grpcserver`, `internal/agentclient`, `internal/pki` — plaintext locally, server TLS or mutual TLS with certificate-bound agent IDs, clash reporting and join-token agent enrolment (ADR-014); the other three services to follow ([#133](https://github.com/abuxton/pheromone/issues/133)) |
-| Hybrid in-memory + etcd persistence | 🧩 Validated in benchmarks only | `internal/store` — server state is in-memory demo data ([#134](https://github.com/abuxton/pheromone/issues/134)) |
+| Server state in PostgreSQL | ✅ Running when a database is configured | `internal/storage/postgres` — agents, groups, users, API keys, audit log, enrolment; in memory without a database (ADR-016, [#134](https://github.com/abuxton/pheromone/issues/134)) |
 | AI reasoning engine (Ollama / llamafile / remote) | ⏳ Rule-based fallback only | ADR-008 ([#136](https://github.com/abuxton/pheromone/issues/136)) |
 | Post-action hooks, NATS log streaming | 🧩 Library only | `internal/hooks`, `internal/logging` ([#137](https://github.com/abuxton/pheromone/issues/137)) |
 
@@ -49,36 +49,10 @@ Today `pheromone-agent run` registers with the server over gRPC and heartbeats, 
 
 The [runtime architecture diagram](docs/architecture/README.md) shows how the three binaries connect on `main` ([interactive version](docs/architecture/runtime.html), with each component linked to its source).
 
-## Recent Developments
-
-### ADR-002 Performance Validation (Tech Spike)
-
-A comprehensive performance validation infrastructure has been implemented to validate the hybrid in-memory + etcd persistence architecture
-(see [ADR-002](docs/adr/adr-002-server-architecture.md) and [performance validation](docs/adr/adr-002-performance-validation.md)):
-
-- ✅ **Cache Hit Ratio**: Validated >80% for twin state queries (achieved 85%)
-- ⏳ **etcd Write Latency**: Tests ready (target: P99 <100ms)
-- ⏳ **Server Recovery**: Tests ready (target: <5 seconds)
-- ✅ **Data Consistency**: Rollback logic verified for write failures
-
-**Quick Start**:
-```bash
-# Run offline validation tests
-make validate-offline
-
-# Start etcd and run full validation
-make validate
-
-# Clean up
-make etcd-clean
-```
-
-See [`docs/adr/adr-002-performance-validation.md`](docs/adr/adr-002-performance-validation.md) for complete results and [`benchmark/README.md`](benchmark/README.md) for detailed testing instructions.
-
 ## Local Development with Docker
 
 The recommended local development environment uses Docker Compose to run all platform services —
-etcd, NATS, the Pheromone server, agents, Prometheus, and Grafana — with a single command.
+PostgreSQL, NATS, the Pheromone server, agents, Prometheus, and Grafana — with a single command.
 
 **Prerequisites**: [Docker Desktop ≥ 4.x](https://www.docker.com/products/docker-desktop/) or [Docker Engine ≥ 24](https://docs.docker.com/engine/install/) with the Compose plugin.
 
@@ -86,7 +60,7 @@ etcd, NATS, the Pheromone server, agents, Prometheus, and Grafana — with a sin
 
 | Container | Port(s) | Role |
 |---|---|---|
-| `pheromone-etcd` | 2379, 2380 | etcd key-value store |
+| `pheromone-postgres` | 5432 (127.0.0.1 only) | PostgreSQL: the server's state survives restarts ([ADR-016](docs/adr/adr-016-stateless-server-dataplane.md)) |
 | `pheromone-nats` | 4222 | NATS message bus |
 | `pheromone-server` | 8081, 4426 | Pheromone management server (HTTP API + UI on 8081; gRPC control plane on 4426; telemetry port 4427 planned — [#133](https://github.com/abuxton/pheromone/issues/133)) |
 | `pheromone-agent-1` | — | Pheromone agent `agent-01`, registered with the server over gRPC (mirrors ubuntu topology) |
@@ -99,26 +73,24 @@ Port assignments follow [ADR-021](docs/adr/adr-021-port-assignment.md).
 ### Quick Start
 
 ```bash
-# 1. Copy the environment template and set required credentials
-cp .env.example .env
-# Edit .env — at minimum set POSTGRES_PASSWORD if using the postgres profile
-
-# 2. Build container images
+# 1. Build container images
 make compose-build
 
-# 3. Start core services (etcd, NATS, server, agents, Prometheus, Grafana)
+# 2. Start core services (PostgreSQL, NATS, server, agents, Prometheus, Grafana).
+#    The first run creates .env with a random PostgreSQL password, and the
+#    server loads demo data into the empty database.
 make compose-up
 
-# 4. Check service status
+# 3. Check service status
 make compose-ps
 
-# 5. Open the management server
+# 4. Open the management server
 open http://localhost:8081
 
-# 6. Open Grafana dashboards  (default login admin/admin)
+# 5. Open Grafana dashboards  (default login admin/admin)
 open http://localhost:3000
 
-# 7. See the connected agent (agent-01 shows online; stale ~30s after it stops)
+# 6. See the connected agent (agent-01 shows online; stale ~30s after it stops)
 TOKEN=$(docker compose run --rm pheromone-ctl login --username admin --password admin | sed -n 's/.*PHEROMONE_CTL_TOKEN=//p')
 docker compose run --rm -e PHEROMONE_CTL_TOKEN="$TOKEN" pheromone-ctl agents list
 ```
@@ -141,8 +113,8 @@ make compose-up-mtls
 # Then enrol a second agent with a one-time join token
 make compose-enroll-demo
 
-# Start with PostgreSQL dataplane (ADR-016)
-make compose-up-postgres
+# Open psql on the server's database
+make db-psql
 
 # Start everything including the interactive pheromone-ctl testing container
 make compose-up-full
@@ -153,7 +125,8 @@ docker compose run --rm pheromone-ctl health
 # Stop all services
 make compose-down
 
-# Stop all services and remove persistent volumes
+# Stop all services and remove persistent volumes (deletes the database: the
+# next start loads the demo data again)
 make compose-clean
 
 # Validate docker-compose.yml

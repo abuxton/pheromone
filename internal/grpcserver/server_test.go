@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"errors"
 	"io"
 	"log/slog"
 	"math/big"
@@ -289,4 +290,27 @@ func writeSelfSignedCert(t *testing.T) (certFile, keyFile string) {
 		t.Fatal(err)
 	}
 	return certFile, keyFile
+}
+
+// downStore is an api.Store whose agent saves fail, as when the database is
+// unreachable. Other methods are not called by registration.
+type downStore struct{ api.Store }
+
+func (downStore) SaveAgent(context.Context, api.StoredAgent) error {
+	return errors.New("database down")
+}
+func (downStore) AppendAudit(context.Context, api.AuditEntry) error { return nil }
+
+// When the registration cannot be saved the agent is told to retry
+// (Unavailable), not that the server failed (Internal).
+func TestRegisterWithStoreDownIsUnavailable(t *testing.T) {
+	h := startBufconn(t)
+	h.store.SetStore(downStore{})
+	_, err := h.client.Register(context.Background(), &pbv1.RegisterRequest{AgentId: "agent-01"})
+	if status.Code(err) != codes.Unavailable {
+		t.Fatalf("Register with the store down: got %v, want Unavailable", err)
+	}
+	if _, ok := h.store.LookupAgent("agent-01"); ok {
+		t.Fatal("the agent was registered although it could not be saved")
+	}
 }

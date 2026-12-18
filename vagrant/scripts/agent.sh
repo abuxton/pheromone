@@ -32,13 +32,6 @@ fi
 log "Go version: $(go version)"
 
 # ── Verify server reachability ───────────────────────────────────────────────
-if curl -sf "http://${SERVER_IP}:2379/health" > /dev/null 2>&1; then
-  log "etcd on server (${SERVER_IP}:2379) is reachable."
-else
-  log "Note: etcd on ${SERVER_IP}:2379 is not reachable from this VM."
-  log "Start the server VM first: vagrant up server"
-fi
-
 if curl -sf "http://${SERVER_IP}:${UI_PORT}/api/v1/health" > /dev/null 2>&1; then
   log "Management UI on server (${SERVER_IP}:${UI_PORT}) is reachable."
 else
@@ -62,7 +55,7 @@ log "Installing agent helper commands..."
 
 cat > /usr/local/bin/ph-server-health <<SCRIPT
 #!/usr/bin/env bash
-curl -sf "http://${SERVER_IP}:2379/health"
+curl -sf "http://${SERVER_IP}:${UI_PORT}/readyz"
 SCRIPT
 
 cat > /usr/local/bin/ph-ui-health <<SCRIPT

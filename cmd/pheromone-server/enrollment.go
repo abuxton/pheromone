@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
@@ -20,7 +21,7 @@ const defaultEnrollTokenTTL = time.Hour
 // newEnrollment builds the agent enrolment service (FEAT-8) when
 // server.enrollment.enabled is set, and turns on its admin API. It returns
 // nil when enrolment is off.
-func newEnrollment(cfg *config.ServerConfig, srv *api.Server, log *slog.Logger) (*enroll.Manager, error) {
+func newEnrollment(ctx context.Context, cfg *config.ServerConfig, srv *api.Server, store enroll.Store, log *slog.Logger) (*enroll.Manager, error) {
 	e := cfg.Server.Enrollment
 	if !e.Enabled {
 		return nil, nil
@@ -66,7 +67,7 @@ func newEnrollment(cfg *config.ServerConfig, srv *api.Server, log *slog.Logger) 
 
 	m, err := enroll.NewManager(enroll.Options{
 		CACert: caCert, CAKey: caKey, ServerCA: serverCA, CertTTL: e.CertTTL,
-		Tokens: enroll.NewTokens(), Agents: srv, Reporter: srv, Log: log,
+		Tokens: enroll.NewTokens(), Store: store, Agents: srv, Reporter: srv, Log: log,
 	})
 	if err != nil {
 		return nil, err //nolint:wrapcheck // already prefixed by enroll
@@ -74,6 +75,9 @@ func newEnrollment(cfg *config.ServerConfig, srv *api.Server, log *slog.Logger) 
 	tokenTTL := e.TokenTTL
 	if tokenTTL <= 0 {
 		tokenTTL = defaultEnrollTokenTTL
+	}
+	if err := m.Restore(ctx); err != nil {
+		return nil, fmt.Errorf("enrolment: %w", err)
 	}
 	srv.SetEnrollment(m, tokenTTL)
 	certTTL := e.CertTTL

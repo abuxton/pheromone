@@ -31,6 +31,20 @@ type Server struct {
 	enrollment     *enroll.Manager
 	enrollTokenTTL time.Duration
 
+	// store persists state (FEAT-2); nil means in-memory mode. Set once with
+	// SetStore before Init.
+	store Store
+	// wmu serialises changes to stored state, so each change is written to
+	// the Store and then applied to the maps in the same order. Readers only
+	// take mu.
+	wmu sync.Mutex
+	// lastSeenSaved is when each agent's last_seen was last written to the
+	// Store (guarded by wmu).
+	lastSeenSaved map[string]time.Time
+	// configUsers are the users from the configuration file (lowercase
+	// usernames); they take precedence over stored users.
+	configUsers map[string]struct{}
+
 	cfg       config.UIConfig
 	log       *slog.Logger
 	logLevel  *slog.LevelVar
@@ -99,7 +113,10 @@ func New(cfg config.UIConfig, log *slog.Logger) *Server {
 		connections:  make(map[string]*Connection),
 		apiKeys:      make(map[string]*apiKeyRecord),
 		eventClients: make(map[chan []byte]struct{}),
-		traceStore:   skill.NewTraceStore(100),
+
+		lastSeenSaved: make(map[string]time.Time),
+		configUsers:   make(map[string]struct{}),
+		traceStore:    skill.NewTraceStore(100),
 	}
 
 	// Invalid entries are rejected by config.ValidateUIConfig at load time; if
@@ -114,6 +131,7 @@ func New(cfg config.UIConfig, log *slog.Logger) *Server {
 	for i := range cfg.Users {
 		u := cfg.Users[i]
 		s.users[strings.ToLower(u.Username)] = &u
+		s.configUsers[strings.ToLower(u.Username)] = struct{}{}
 	}
 
 	return s
@@ -414,8 +432,9 @@ type apiKeyRecord struct {
 	KeyHash string
 }
 
-// addAuditEntry appends an audit entry to the in-memory audit log.
-// It is safe to call concurrently.
+// addAuditEntry records an audit entry: in the Store when there is one, and in
+// memory (the newest maxAuditInMemory). A failed write is logged; the action
+// being audited has already happened. It is safe to call concurrently.
 func (s *Server) addAuditEntry(userID, role, operation, resourceID, remoteAddr, result, message string) {
 	id, _ := randomHex(8)
 	entry := &AuditEntry{
@@ -429,8 +448,10 @@ func (s *Server) addAuditEntry(userID, role, operation, resourceID, remoteAddr, 
 		Result:     result,
 		Message:    message,
 	}
+	_ = s.persist(func(ctx context.Context, st Store) error { return st.AppendAudit(ctx, *entry) })
 	s.mu.Lock()
 	s.auditLog = append(s.auditLog, entry)
+	s.trimAuditLocked()
 	s.mu.Unlock()
 	s.log.Info("audit",
 		"user", userID, "role", role,
@@ -514,20 +535,7 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	// Start the rate-limit eviction goroutine once per server lifetime.
 	s.startRateLimitEviction(ctx)
 
-	mux := http.NewServeMux()
-	s.registerRoutes(mux)
-
-	handler := s.corsMiddleware(
-		requestIDMiddleware(
-			s.rateLimitMiddleware(
-				requestSizeLimitMiddleware(
-					loggingMiddleware(s.log,
-						s.authMiddleware(mux),
-					),
-				),
-			),
-		),
-	)
+	handler := s.Handler()
 
 	tlsConfig, err := s.buildTLSConfig()
 	if err != nil {
@@ -626,4 +634,22 @@ func (s *Server) routeTwin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.handleTwin(w, r)
+}
+
+// Handler returns the server's HTTP handler: the routes behind CORS, request
+// IDs, rate limiting, size limits, logging and authentication.
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	s.registerRoutes(mux)
+	return s.corsMiddleware(
+		requestIDMiddleware(
+			s.rateLimitMiddleware(
+				requestSizeLimitMiddleware(
+					loggingMiddleware(s.log,
+						s.authMiddleware(mux),
+					),
+				),
+			),
+		),
+	)
 }

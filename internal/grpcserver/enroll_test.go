@@ -182,7 +182,7 @@ func TestEnrollRefusals(t *testing.T) {
 	infos := e.manager.Tokens().List(time.Now())
 	for _, i := range infos {
 		if i.AgentName == "agent-04" {
-			e.manager.Tokens().Revoke(i.ID)
+			_, _ = e.manager.Tokens().Revoke(i.ID)
 		}
 	}
 

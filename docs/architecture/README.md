@@ -2,7 +2,7 @@
 
 ![Pheromone runtime architecture](runtime.svg)
 
-How the three binaries connect at runtime on `main` (revision `b288877`, after #164).
+How the three binaries connect at runtime on `main` (revision `81a1f5b`, FEAT-2: PostgreSQL persistence).
 Open [`runtime.html`](runtime.html) in a browser for the interactive view: each
 component links to the source lines it was drawn from.
 
@@ -13,27 +13,28 @@ component links to the source lines it was drawn from.
 - The gRPC registry writes agents into the same in-memory `api.Server` state that the
   REST API and `pheromone-ctl` read. A stale sweep marks agents stale once their
   heartbeats stop (30s default).
-- All state is in memory and seeded with demo data at startup; nothing persists.
+- That state is a cache over PostgreSQL (`server.database.url` or
+  `PHEROMONE_DATABASE_URL`): it is loaded at startup and every change is written through
+  before it is applied. Without a database the server keeps it in memory and warns.
+  Demo data is loaded only with `--seed-demo` (on in compose) into an empty database.
 - gRPC is plaintext until `server.tls_cert_file`/`tls_key_file` are set, and mutual TLS
   when `server.tls_client_ca_file` is set. `pheromone-server certs` creates a local dev CA.
 - Optional agent enrolment (`server.enrollment`, needs mutual TLS): an admin creates a
   one-time join token for an agent name over the REST API or `pheromone-ctl enroll token
   create`. An agent with no certificate checks the server CA against the pin in the token,
   sends a CSR with the token to the `Enrollment` service on `:4426`, and the server signs a
-  90-day client certificate with the CA key. Tokens and enrolment records are in memory.
+  90-day client certificate with the CA key. Tokens (secret hashes) and enrolment records
+  are stored in PostgreSQL, which also enforces that a token is used once.
 - Prometheus scrapes `/metrics` and Grafana queries Prometheus (Docker Compose only).
 
-`internal/store` (etcd/hybrid), the NATS log handler, `hooks` and `notification` have
-no runtime caller yet. Compose starts etcd and NATS (and Postgres with the `postgres`
-profile), but the server does not connect to them, so they are not drawn as live parts.
+The NATS log handler, `hooks` and `notification` have no runtime caller yet. Compose
+starts NATS, but the server does not connect to it, so it is not drawn as a live part.
+etcd was removed in FEAT-2.
 
 ## In progress, not drawn yet
 
 The diagram shows only what runs on `main`. Work that will change it once it merges:
 
-- **PostgreSQL persistence** (FEAT-2, [#134](https://github.com/abuxton/pheromone/issues/134),
-  [ADR-016](../adr/adr-016-stateless-server-dataplane.md)): server state moves from the
-  in-memory maps into Postgres.
 - **The other gRPC services** ([#133](https://github.com/abuxton/pheromone/issues/133)) and the
   agent reasoning loop ([#135](https://github.com/abuxton/pheromone/issues/135)).
 

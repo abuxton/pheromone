@@ -877,3 +877,24 @@ func TestLoadMergesEnrollment(t *testing.T) {
 		t.Fatalf("enrollment_token = %q", acfg.Agent.EnrollmentToken)
 	}
 }
+
+func TestLoadServerConfig_DatabaseAndSeedMerge(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "10-db.yaml", "server:\n  database:\n    url: postgres://u@db/p\n    max_conns: 4\n")
+	writeFile(t, dir, "20-seed.yaml", "server:\n  seed_demo: true\n  log_level: debug\n")
+	cfg, err := config.LoadServerConfig(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Server.Database.URL != "postgres://u@db/p" || cfg.Server.Database.MaxConns != 4 || !cfg.Server.SeedDemo {
+		t.Fatalf("merged server settings = %+v", cfg.Server)
+	}
+}
+
+func TestValidateServerConfig_DatabaseMaxConns(t *testing.T) {
+	cfg := &config.ServerConfig{Server: config.ServerSettings{Address: "0.0.0.0", Port: 4426, LogLevel: "info",
+		Database: config.DatabaseSettings{MaxConns: -1}}}
+	if err := config.ValidateServerConfig(cfg); err == nil || !strings.Contains(err.Error(), "max_conns") {
+		t.Fatalf("negative max_conns: %v", err)
+	}
+}

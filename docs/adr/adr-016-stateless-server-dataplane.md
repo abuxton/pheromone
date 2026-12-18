@@ -420,6 +420,21 @@ The maintainer reviewed PostgreSQL against MongoDB and accepted this ADR with Po
 
 ---
 
+## Update 2026-12-18: FEAT-2 implemented, etcd removed
+
+FEAT-2 ([#134](https://github.com/abuxton/pheromone/issues/134), Until PLAN-5) answers the open question in item 4 above: **etcd is not needed**. The maintainer decided to remove it now rather than keep it for coordination.
+
+- `internal/storage/postgres` implements the server's `api.Store` and the enrolment `enroll.Store` with pgx/v5 (`pgxpool`). The schema is versioned migrations (golang-migrate, embedded in the binary, applied at startup under a PostgreSQL advisory lock); `deploy/postgres/init.sql` is gone.
+- `api.Server` keeps its in-memory maps as the cache (Layer 1) and writes through: a change is saved first and applied to memory only if the save succeeded (HTTP `503`, gRPC `Unavailable` otherwise). Heartbeat `last_seen` is written at most every 30 seconds; status changes are written straight away. The audit log is append-only in PostgreSQL with the newest 1000 entries in memory.
+- Stored: agents (with the owner bound to each agent ID and clash attempts), groups, API-created users, API key hashes, the audit log, twins, changesets, skills, connections, and enrolment tokens (secret hashes) and records.
+- Configuration: `server.database.url` or `PHEROMONE_DATABASE_URL`, `server.database.max_conns`. Without a URL the server runs in memory and warns. Demo data is opt-in (`server.seed_demo`, `serve --seed-demo`) and loads only into an empty database; compose turns it on.
+- Compose runs PostgreSQL in the default stack (no profile); `make compose-up` creates `.env` with a random password. etcd, `internal/store`, the etcd and hybrid benchmarks and the ADR-002 performance-validation workflow were removed. CI runs the integration tests against a `postgres:16` service container.
+- One server per database for now. Several servers sharing a database (LISTEN/NOTIFY for cache invalidation, leader election for the stale sweep) is later work, as are `sslmode=verify-full` in compose, encryption at rest, backups and PostgreSQL metrics.
+
+So rows Layer 2b and the "etcd retained" notes below describe the original proposal, not what runs: agent registration and heartbeats are in PostgreSQL too.
+
+---
+
 ## Transition Path from ADR-002
 
 | ADR-002 Layer | Current Owner | Post-ADR-016 Owner | Migration Notes |
