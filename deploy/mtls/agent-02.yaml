@@ -1,0 +1,10 @@
+# Agent config for the enrolment demo (make compose-enroll-demo). The agent
+# has no certificate at first: it enrols with PHEROMONE_ENROLL_TOKEN and
+# writes its key, certificate and the server CA to /var/lib/pheromone/tls,
+# bind-mounted from ./deploy/enrolled/agent-02 (git-ignored).
+agent:
+  name: agent-02
+  server_addr: pheromone-server:4426
+  tls_ca_cert_file: /var/lib/pheromone/tls/ca.pem
+  tls_cert_file: /var/lib/pheromone/tls/agent.pem
+  tls_key_file: /var/lib/pheromone/tls/agent-key.pem

@@ -18,12 +18,14 @@ services:
     # Run as the user who owns the 0600 dev keys (set by make compose-up-mtls;
     # defaults to the image's nonroot UID 65532).
     user: "${PHEROMONE_UID:-65532}:${PHEROMONE_GID:-65532}"
-    # Only the files each container needs are mounted; the CA key stays on the host.
+    # Only the files each container needs are mounted.
     volumes:
       - ./deploy/mtls/server.yaml:/etc/pheromone/server/server.yaml:ro
       - ./deploy/certs/ca.pem:/etc/pheromone/tls/ca.pem:ro
       - ./deploy/certs/server.pem:/etc/pheromone/tls/server.pem:ro
       - ./deploy/certs/server-key.pem:/etc/pheromone/tls/server-key.pem:ro
+      # Agent enrolment (FEAT-8) signs agent certificates with the dev CA key.
+      - ./deploy/certs/ca-key.pem:/etc/pheromone/tls/ca-key.pem:ro
 
   pheromone-agent-1:
     user: "${PHEROMONE_UID:-65532}:${PHEROMONE_GID:-65532}"
@@ -33,3 +35,27 @@ services:
       - ./deploy/certs/ca.pem:/etc/pheromone/tls/ca.pem:ro
       - ./deploy/certs/agents/agent-01.pem:/etc/pheromone/tls/agents/agent-01.pem:ro
       - ./deploy/certs/agents/agent-01-key.pem:/etc/pheromone/tls/agents/agent-01-key.pem:ro
+
+  # Enrolment demo (FEAT-8), started by `make compose-enroll-demo`: an agent
+  # with no certificate enrols with a join token, then connects over mutual TLS.
+  pheromone-agent-enroll:
+    build:
+      context: .
+      dockerfile: Dockerfile.agent
+    container_name: pheromone-agent-enroll
+    hostname: agent-02
+    user: "${PHEROMONE_UID:-65532}:${PHEROMONE_GID:-65532}"
+    command: ["run"]
+    environment:
+      - PHEROMONE_AGENT_CONFIG_PATH=/etc/pheromone/agent
+      - PHEROMONE_ENROLL_TOKEN=${PHEROMONE_ENROLL_TOKEN:-}
+    volumes:
+      - ./deploy/mtls/agent-02.yaml:/etc/pheromone/agent/agent.yaml:ro
+      - ./deploy/enrolled/agent-02:/var/lib/pheromone/tls
+    networks:
+      - pheromone-network
+    depends_on:
+      - pheromone-server
+    profiles:
+      - enroll
+    restart: unless-stopped

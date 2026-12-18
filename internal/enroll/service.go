@@ -1,0 +1,252 @@
+package enroll
+
+import (
+	"context"
+	"crypto"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"log/slog"
+	"sync"
+	"time"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/peer"
+	"google.golang.org/grpc/status"
+
+	"github.com/abuxton/pheromone/internal/pki"
+	pbv1 "github.com/abuxton/pheromone/internal/proto/pheromone/v1"
+)
+
+// DefaultCertTTL is how long enrolled certificates are valid (PLAN-4).
+const DefaultCertTTL = 90 * 24 * time.Hour
+
+// maxDenials is how many refused enrolments are kept for pheromone-ctl.
+const maxDenials = 50
+
+// Enrolment refusal reasons beyond the token errors.
+var (
+	ErrNoCredential    = errors.New("no supported enrolment credential")
+	ErrBadCSR          = errors.New("certificate signing request is invalid")
+	ErrBadName         = errors.New("agent name in the CSR is not a valid agent identity")
+	ErrAlreadyEnrolled = errors.New("agent name is already enrolled")
+	ErrAgentOnline     = errors.New("an agent with this name is online")
+)
+
+// errRefused is what clients see for any refusal; the reason goes to the log
+// and audit trail.
+var errRefused = status.Error(codes.PermissionDenied, "enrolment refused")
+
+// AgentLookup reports whether an agent with this ID is online. *api.Server
+// implements it.
+type AgentLookup interface {
+	AgentOnline(id string) bool
+}
+
+// Reporter records security events: an audit entry and a live event.
+// *api.Server implements it.
+type Reporter interface {
+	RecordSecurityEvent(operation, resourceID, remoteAddr, result, message, eventType string)
+}
+
+// BootstrapVerifier checks the credential in an enrolment request. The join
+// token is the first implementation; cloud instance identity (FEAT-9) is the
+// next. Check must not have side effects; Commit uses the credential up after
+// a successful enrolment. Both are called with the Manager's lock held.
+type BootstrapVerifier interface {
+	Check(req *pbv1.EnrollRequest, agentName string, now time.Time) (ref string, err error)
+	Commit(ref string, now time.Time) error
+}
+
+// Record is an enrolled agent.
+type Record struct {
+	AgentName   string    `json:"agent_name"`
+	Fingerprint string    `json:"fingerprint"`
+	EnrolledAt  time.Time `json:"enrolled_at"`
+	ExpiresAt   time.Time `json:"expires_at"`
+	RemoteAddr  string    `json:"remote_addr,omitempty"`
+}
+
+// Denial is a refused enrolment.
+type Denial struct {
+	At         time.Time `json:"at"`
+	AgentName  string    `json:"agent_name,omitempty"`
+	Reason     string    `json:"reason"`
+	RemoteAddr string    `json:"remote_addr,omitempty"`
+}
+
+// Options configures a Manager.
+type Options struct {
+	CACert   *x509.Certificate
+	CAKey    crypto.Signer
+	ServerCA *x509.Certificate // the CA agents use to verify the server
+	CertTTL  time.Duration
+	Tokens   *Tokens
+	Agents   AgentLookup
+	Reporter Reporter
+	Log      *slog.Logger
+}
+
+// Manager issues agent certificates and keeps enrolment records. It
+// implements pheromone.v1.Enrollment.
+type Manager struct {
+	pbv1.UnimplementedEnrollmentServer
+
+	opts     Options
+	verifier BootstrapVerifier
+	now      func() time.Time
+
+	mu       sync.Mutex
+	enrolled map[string]Record
+	denials  []Denial
+}
+
+// NewManager returns a Manager. CACert, CAKey and Tokens are required.
+func NewManager(opts Options) (*Manager, error) {
+	if opts.CACert == nil || opts.CAKey == nil || opts.Tokens == nil {
+		return nil, errors.New("enroll: CA certificate, CA key and token store are required")
+	}
+	if !opts.CACert.IsCA {
+		return nil, errors.New("enroll: the enrolment CA certificate is not a CA")
+	}
+	if opts.ServerCA == nil {
+		opts.ServerCA = opts.CACert
+	}
+	if opts.CertTTL <= 0 {
+		opts.CertTTL = DefaultCertTTL
+	}
+	if opts.Log == nil {
+		opts.Log = slog.Default()
+	}
+	return &Manager{
+		opts:     opts,
+		verifier: tokenVerifier{opts.Tokens},
+		now:      time.Now,
+		enrolled: map[string]Record{},
+	}, nil
+}
+
+// Tokens returns the join token store.
+func (m *Manager) Tokens() *Tokens { return m.opts.Tokens }
+
+// CAPin is the hex SHA-256 of the server CA certificate, for join tokens.
+func (m *Manager) CAPin() string { return CertPin(m.opts.ServerCA) }
+
+// CertPin is the hex SHA-256 of a certificate's DER encoding.
+func CertPin(cert *x509.Certificate) string {
+	sum := sha256.Sum256(cert.Raw)
+	return hex.EncodeToString(sum[:])
+}
+
+// Records returns enrolled agents and recent refusals (oldest first).
+func (m *Manager) Records() ([]Record, []Denial) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	recs := make([]Record, 0, len(m.enrolled))
+	for _, r := range m.enrolled {
+		recs = append(recs, r)
+	}
+	return recs, append([]Denial(nil), m.denials...)
+}
+
+// GetServerCA returns the CA agents use to verify the server, so an enrolling
+// agent can check it against the pin in its join token before sending the
+// token.
+func (m *Manager) GetServerCA(context.Context, *pbv1.GetServerCARequest) (*pbv1.GetServerCAResponse, error) {
+	return &pbv1.GetServerCAResponse{CaPem: pki.EncodeCertificate(m.opts.ServerCA.Raw)}, nil
+}
+
+// Enroll signs the agent's CSR when its credential is valid for the CSR's
+// agent name, the name is not already enrolled, and no agent with that name
+// is online.
+func (m *Manager) Enroll(ctx context.Context, req *pbv1.EnrollRequest) (*pbv1.EnrollResponse, error) {
+	now := m.now().UTC()
+	remote := ""
+	if p, ok := peer.FromContext(ctx); ok && p.Addr != nil {
+		remote = p.Addr.String()
+	}
+
+	csr, err := pki.ParseCSR(req.GetCsrDer())
+	if err != nil {
+		return nil, m.deny(now, "", remote, fmt.Errorf("%w: %w", ErrBadCSR, err))
+	}
+	name := csr.Subject.CommonName
+	if !pki.ValidAgentName(name) {
+		return nil, m.deny(now, name, remote, ErrBadName)
+	}
+	if m.opts.Agents != nil && m.opts.Agents.AgentOnline(name) {
+		return nil, m.deny(now, name, remote, ErrAgentOnline)
+	}
+
+	m.mu.Lock()
+	ref, err := m.verifier.Check(req, name, now)
+	if err == nil {
+		if _, ok := m.enrolled[name]; ok {
+			err = ErrAlreadyEnrolled
+		}
+	}
+	if err != nil {
+		m.mu.Unlock()
+		return nil, m.deny(now, name, remote, err)
+	}
+	der, err := pki.SignClientCertificate(csr, name, m.opts.CertTTL, m.opts.CACert, m.opts.CAKey, now)
+	if err == nil {
+		err = m.verifier.Commit(ref, now)
+	}
+	if err != nil {
+		m.mu.Unlock()
+		m.opts.Log.Error("enrolment failed", "agent_name", name, "error", err)
+		return nil, status.Error(codes.Internal, "enrolment failed") //nolint:wrapcheck // gRPC status
+	}
+	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		m.mu.Unlock()
+		return nil, status.Error(codes.Internal, "enrolment failed") //nolint:wrapcheck // gRPC status
+	}
+	fp := pki.Fingerprint(cert)
+	m.enrolled[name] = Record{AgentName: name, Fingerprint: fp, EnrolledAt: now, ExpiresAt: cert.NotAfter, RemoteAddr: remote}
+	m.mu.Unlock()
+
+	m.opts.Log.Info("agent enrolled", "agent_name", name, "fingerprint", fp, "remote_addr", remote)
+	m.report("agent.enroll", name, remote, "allowed", "certificate issued, sha256:"+fp, "agent.enrolled")
+	return &pbv1.EnrollResponse{
+		CertificatePem: pki.EncodeCertificate(der),
+		CaPem:          pki.EncodeCertificate(m.opts.CACert.Raw),
+	}, nil
+}
+
+// deny records and reports a refusal and returns the client error.
+func (m *Manager) deny(now time.Time, name, remote string, reason error) error {
+	m.mu.Lock()
+	m.denials = append(m.denials, Denial{At: now, AgentName: name, Reason: reason.Error(), RemoteAddr: remote})
+	if n := len(m.denials); n > maxDenials {
+		m.denials = append([]Denial(nil), m.denials[n-maxDenials:]...)
+	}
+	m.mu.Unlock()
+	m.opts.Log.Warn("enrolment refused", "agent_name", name, "reason", reason.Error(), "remote_addr", remote)
+	m.report("agent.enroll", name, remote, "denied", reason.Error(), "agent.enroll_denied")
+	return errRefused //nolint:wrapcheck // gRPC status errors must reach the client unwrapped
+}
+
+func (m *Manager) report(op, name, remote, result, msg, event string) {
+	if m.opts.Reporter != nil {
+		m.opts.Reporter.RecordSecurityEvent(op, name, remote, result, msg, event)
+	}
+}
+
+// tokenVerifier checks join tokens.
+type tokenVerifier struct{ tokens *Tokens }
+
+func (v tokenVerifier) Check(req *pbv1.EnrollRequest, name string, now time.Time) (string, error) {
+	tok := req.GetJoinToken()
+	if tok == "" {
+		return "", ErrNoCredential
+	}
+	return v.tokens.check(tok, name, now)
+}
+
+func (v tokenVerifier) Commit(ref string, now time.Time) error {
+	return v.tokens.consume(ref, now)
+}

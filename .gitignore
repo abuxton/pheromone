@@ -292,4 +292,5 @@ zsdoc/data
 /pheromone-server
 # Dev mTLS certificates from `make compose-certs`
 /deploy/certs/
+/deploy/enrolled/
 tmp/

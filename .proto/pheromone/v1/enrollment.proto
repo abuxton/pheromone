@@ -1,0 +1,54 @@
+syntax = "proto3";
+
+package pheromone.v1;
+
+option go_package = "github.com/abuxton/pheromone/internal/proto/pheromone/v1;pheromone_v1";
+
+// Enrollment lets an agent without a certificate obtain one from the server's
+// CA by proving a bootstrap credential (ADR-014, FEAT-8). Its RPCs are the
+// only ones the server accepts without a client certificate when enrolment is
+// enabled.
+service Enrollment {
+  // GetServerCA returns the CA that signed the server's certificate. An
+  // enrolling agent checks it against the CA pin in its join token, and that
+  // the connection's server certificate chains to it, before sending the token.
+  rpc GetServerCA(GetServerCARequest) returns (GetServerCAResponse);
+
+  // Enroll signs the agent's certificate signing request when its bootstrap
+  // credential is valid for the requested agent name.
+  rpc Enroll(EnrollRequest) returns (EnrollResponse);
+}
+
+// EnrollRequest carries the agent's CSR and the credential that proves it may
+// enrol under the name in the CSR.
+message EnrollRequest {
+  // csr_der is a PKCS#10 certificate signing request in DER encoding. Its
+  // Subject Common Name is the agent name to enrol.
+  bytes csr_der = 1;
+
+  // credential proves the agent may enrol. New kinds (for example cloud
+  // instance identity, FEAT-9) are added as new fields of this oneof.
+  oneof credential {
+    // join_token is a one-time token created by an admin for this agent name,
+    // as "<token-id>.<secret>" (the CA pin part is kept by the agent).
+    string join_token = 2;
+  }
+}
+
+// EnrollResponse returns the signed certificate and the CA that signed it.
+message EnrollResponse {
+  // certificate_pem is the agent's signed client certificate (PEM).
+  string certificate_pem = 1;
+
+  // ca_pem is the CA certificate that signed it (PEM).
+  string ca_pem = 2;
+}
+
+// GetServerCARequest is empty.
+message GetServerCARequest {}
+
+// GetServerCAResponse carries the server CA certificate.
+message GetServerCAResponse {
+  // ca_pem is the CA certificate (PEM) that signed the server's TLS certificate.
+  string ca_pem = 1;
+}

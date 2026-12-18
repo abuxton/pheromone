@@ -44,6 +44,12 @@ type Options struct {
 	// certificate signed by this CA. Requires TLSCertFile and TLSKeyFile.
 	TLSClientCAFile string
 
+	// Enrollment, when set, serves pheromone.v1.Enrollment so agents without a
+	// certificate can enrol (FEAT-8). It requires mutual TLS; the server then
+	// accepts connections without a client certificate, but only Enrollment
+	// RPCs may be called on them.
+	Enrollment pbv1.EnrollmentServer
+
 	// Log receives structured events. Defaults to slog.Default().
 	Log *slog.Logger
 
@@ -85,6 +91,9 @@ func New(opts Options) (*Server, error) {
 		grpc.ChainUnaryInterceptor(interceptors...),
 	}
 
+	if opts.Enrollment != nil && opts.TLSClientCAFile == "" {
+		return nil, errors.New("grpcserver: agent enrolment requires mutual TLS (server.tls_client_ca_file)")
+	}
 	tlsConfig, err := buildTLSConfig(opts)
 	if err != nil {
 		return nil, err
@@ -98,6 +107,9 @@ func New(opts Options) (*Server, error) {
 	registry := NewAgentRegistry(opts.Store, opts.ServerID, opts.Log)
 	registry.mtls = mtls
 	pbv1.RegisterAgentRegistryServer(gs, registry)
+	if opts.Enrollment != nil {
+		pbv1.RegisterEnrollmentServer(gs, opts.Enrollment)
+	}
 
 	return &Server{grpc: gs, log: opts.Log, tls: tlsConfig != nil, mtls: mtls}, nil
 }
@@ -128,6 +140,12 @@ func buildTLSConfig(opts Options) (*tls.Config, error) {
 		}
 		cfg.ClientCAs = pool
 		cfg.ClientAuth = tls.RequireAndVerifyClientCert
+		if opts.Enrollment != nil {
+			// Enrolling agents have no certificate yet. Certificates that are
+			// presented are still verified, and the identity interceptor
+			// refuses every RPC but Enrollment without one.
+			cfg.ClientAuth = tls.VerifyClientCertIfGiven
+		}
 	}
 	return cfg, nil
 }

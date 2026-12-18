@@ -143,6 +143,10 @@ compose-certs: ## Create dev mTLS certificates in deploy/certs (idempotent; dev 
 compose-up-mtls: compose-certs ## Start core services with mutual TLS on the gRPC control plane (ADR-014)
 	PHEROMONE_UID=$$(id -u) PHEROMONE_GID=$$(id -g) docker compose -f docker-compose.yml -f docker-compose.mtls.yml up -d
 
+.PHONY: compose-enroll-demo
+compose-enroll-demo: ## Enrol agent-02 with a join token on the mTLS stack (after compose-up-mtls; dev only)
+	PHEROMONE_UID=$$(id -u) PHEROMONE_GID=$$(id -g) ./deploy/mtls/enroll-demo.sh
+
 .PHONY: compose-up-postgres
 compose-up-postgres: ## Start core services + PostgreSQL dataplane (ADR-016)
 	docker compose --profile postgres up -d

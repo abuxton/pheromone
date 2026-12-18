@@ -168,6 +168,9 @@ func mergeServerConfig(dst, src *ServerConfig) {
 	if src.Server.TLSClientCAFile != "" {
 		dst.Server.TLSClientCAFile = src.Server.TLSClientCAFile
 	}
+	if src.Server.Enrollment != (EnrollmentSettings{}) {
+		dst.Server.Enrollment = src.Server.Enrollment
+	}
 	if src.Server.HeartbeatTimeout != 0 {
 		dst.Server.HeartbeatTimeout = src.Server.HeartbeatTimeout
 	}
@@ -197,6 +200,9 @@ func mergeAgentConfig(dst, src *AgentConfig) {
 	}
 	if src.Agent.TLSCACertFile != "" {
 		dst.Agent.TLSCACertFile = src.Agent.TLSCACertFile
+	}
+	if src.Agent.EnrollmentToken != "" {
+		dst.Agent.EnrollmentToken = src.Agent.EnrollmentToken
 	}
 	if src.Agent.TLSCertFile != "" {
 		dst.Agent.TLSCertFile = src.Agent.TLSCertFile

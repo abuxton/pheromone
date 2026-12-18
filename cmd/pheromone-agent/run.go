@@ -27,6 +27,7 @@ func runAgent(args []string, globalConfigPath string) int {
 	fs := flag.NewFlagSet("run", flag.ContinueOnError)
 	configPath := fs.String("config-path", globalConfigPath, "directory containing agent configuration files")
 	serverAddr := fs.String("server-addr", "", "server gRPC address (overrides agent.server_addr)")
+	enrollToken := fs.String("enroll-token", "", "join token to enrol with when the agent has no certificate (overrides agent.enrollment_token and PHEROMONE_ENROLL_TOKEN)")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -50,6 +51,9 @@ func runAgent(args []string, globalConfigPath string) int {
 	}
 
 	hostname, _ := os.Hostname()
+	if code := enrollIfNeeded(cfg.Agent, firstNonEmpty(*enrollToken, os.Getenv("PHEROMONE_ENROLL_TOKEN"), cfg.Agent.EnrollmentToken), addr, hostname, log); code != 0 {
+		return code
+	}
 	id, err := agentID(cfg.Agent, hostname)
 	if err != nil {
 		log.Error(err.Error())
@@ -94,6 +98,29 @@ func runAgent(args []string, globalConfigPath string) int {
 		return 1
 	}
 	log.Info("agent stopped")
+	return 0
+}
+
+// enrollIfNeeded enrols the agent (FEAT-8) when it has a join token and no
+// certificate yet. It returns a non-zero exit code on failure.
+func enrollIfNeeded(a config.AgentSettings, token, addr, hostname string, log *slog.Logger) int {
+	files := agentclient.TLSFiles{CAFile: a.TLSCACertFile, CertFile: a.TLSCertFile, KeyFile: a.TLSKeyFile}
+	if token != "" && (files.CertFile == "" || files.KeyFile == "" || files.CAFile == "") {
+		log.Error("an enrolment token needs agent.tls_cert_file, tls_key_file and tls_ca_cert_file, where the certificate is written")
+		return 1
+	}
+	if !agentclient.NeedsEnrollment(files, token) {
+		return 0
+	}
+	name := firstNonEmpty(a.ID, a.Name, hostname)
+	log.Info("no certificate yet; enrolling with the server", "agent_name", name, "server_addr", addr)
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	if err := agentclient.Enroll(ctx, agentclient.EnrollOptions{ServerAddr: addr, JoinToken: token, AgentName: name, Files: files}); err != nil {
+		log.Error("enrolment failed", "agent_name", name, "error", err)
+		return 1
+	}
+	log.Info("enrolled; certificate written", "agent_name", name, "cert_file", files.CertFile)
 	return 0
 }
 

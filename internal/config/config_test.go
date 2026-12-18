@@ -832,3 +832,48 @@ func TestLoadMergesMutualTLSKeys(t *testing.T) {
 		t.Errorf("agent TLS files = %q, %q", acfg.Agent.TLSCertFile, acfg.Agent.TLSKeyFile)
 	}
 }
+
+func TestValidateServerConfig_Enrollment(t *testing.T) {
+	cfg := &config.ServerConfig{Server: config.ServerSettings{Port: 4426,
+		Enrollment: config.EnrollmentSettings{Enabled: true}}}
+	if err := config.ValidateServerConfig(cfg); err == nil {
+		t.Fatal("expected errors for enrolment without mutual TLS or CA key")
+	}
+	cfg.Server.TLSCertFile, cfg.Server.TLSKeyFile, cfg.Server.TLSClientCAFile = "/s.pem", "/s-key.pem", "/ca.pem"
+	cfg.Server.Enrollment.CAKeyFile = "/ca-key.pem"
+	if err := config.ValidateServerConfig(cfg); err != nil {
+		t.Fatalf("valid enrolment config rejected: %v", err)
+	}
+}
+
+func TestValidateAgentConfig_EnrollmentTokenNeedsPaths(t *testing.T) {
+	cfg := &config.AgentConfig{Agent: config.AgentSettings{ServerAddr: "s:4426", LogLevel: "info", EnrollmentToken: "a.b.c"}}
+	if err := config.ValidateAgentConfig(cfg); err == nil {
+		t.Fatal("expected an error for a token without certificate paths")
+	}
+}
+
+func TestLoadMergesEnrollment(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "server.yaml"), []byte("server:\n  enrollment:\n    enabled: true\n    ca_key_file: /k.pem\n    cert_ttl: 24h\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.LoadServerConfig(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := cfg.Server.Enrollment; !e.Enabled || e.CAKeyFile != "/k.pem" || e.CertTTL != 24*time.Hour {
+		t.Fatalf("enrollment = %+v", e)
+	}
+	agentDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(agentDir, "agent.yaml"), []byte("agent:\n  enrollment_token: a.b.c\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	acfg, err := config.LoadAgentConfig(agentDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if acfg.Agent.EnrollmentToken != "a.b.c" {
+		t.Fatalf("enrollment_token = %q", acfg.Agent.EnrollmentToken)
+	}
+}

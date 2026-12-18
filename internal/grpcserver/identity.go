@@ -9,6 +9,7 @@ import (
 	"google.golang.org/grpc/peer"
 
 	"github.com/abuxton/pheromone/internal/pki"
+	pbv1 "github.com/abuxton/pheromone/internal/proto/pheromone/v1"
 )
 
 // PeerIdentity is the identity a caller's verified client certificate asserts
@@ -36,7 +37,10 @@ func PeerIdentityFromContext(ctx context.Context) (PeerIdentity, bool) {
 // (Unauthenticated), and stores the identity in the context for handlers.
 // Authorisation (AccessPolicy.Check) is a later link.
 func identityUnaryInterceptor() grpc.UnaryServerInterceptor {
-	return func(ctx context.Context, req any, _ *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
+	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
+		if unauthenticatedMethods[info.FullMethod] {
+			return handler(ctx, req)
+		}
 		p, _ := peer.FromContext(ctx)
 		cert := peerCertificate(p)
 		name := pki.Identity(cert)
@@ -50,6 +54,14 @@ func identityUnaryInterceptor() grpc.UnaryServerInterceptor {
 		})
 		return handler(ctx, req)
 	}
+}
+
+// unauthenticatedMethods may be called without a client certificate: the
+// enrolment RPCs, which agents call before they have one. They are only
+// registered when enrolment is enabled.
+var unauthenticatedMethods = map[string]bool{
+	pbv1.Enrollment_GetServerCA_FullMethodName: true,
+	pbv1.Enrollment_Enroll_FullMethodName:      true,
 }
 
 func peerCertificate(p *peer.Peer) *x509.Certificate {

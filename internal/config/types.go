@@ -78,6 +78,10 @@ type ServerSettings struct {
 	// HeartbeatTimeout is the maximum interval between agent heartbeats before the
 	// server marks an agent as stale. Default: 30s.
 	HeartbeatTimeout time.Duration `json:"heartbeat_timeout,omitempty" yaml:"heartbeat_timeout,omitempty"`
+
+	// Enrollment lets agents without a certificate obtain one with a join
+	// token (FEAT-8). It requires mutual TLS.
+	Enrollment EnrollmentSettings `json:"enrollment,omitempty" yaml:"enrollment,omitempty"`
 }
 
 // AgentConfig is the top-level configuration for a Pheromone agent.
@@ -124,6 +128,30 @@ type AgentSettings struct {
 	// TLSCACertFile.
 	TLSCertFile string `json:"tls_cert_file,omitempty" yaml:"tls_cert_file,omitempty"`
 	TLSKeyFile  string `json:"tls_key_file,omitempty" yaml:"tls_key_file,omitempty"`
+
+	// EnrollmentToken is a join token from `pheromone-ctl enroll token create`.
+	// When the agent has no certificate at TLSCertFile it enrols with this
+	// token and writes its key, certificate and the server CA to TLSKeyFile,
+	// TLSCertFile and TLSCACertFile. Also set by PHEROMONE_ENROLL_TOKEN.
+	EnrollmentToken string `json:"enrollment_token,omitempty" yaml:"enrollment_token,omitempty"`
+}
+
+// EnrollmentSettings configures automatic agent certificate enrolment.
+type EnrollmentSettings struct {
+	// Enabled turns enrolment on. Default false.
+	Enabled bool `json:"enabled,omitempty" yaml:"enabled,omitempty"`
+	// CACertFile and CAKeyFile are the CA that signs enrolled agents'
+	// certificates. CACertFile defaults to server.tls_client_ca_file. The key
+	// must not be readable by group or others.
+	CACertFile string `json:"ca_cert_file,omitempty" yaml:"ca_cert_file,omitempty"`
+	CAKeyFile  string `json:"ca_key_file,omitempty" yaml:"ca_key_file,omitempty"`
+	// ServerCAFile is the CA that signed the server's TLS certificate, which
+	// join tokens pin. Defaults to CACertFile.
+	ServerCAFile string `json:"server_ca_file,omitempty" yaml:"server_ca_file,omitempty"`
+	// CertTTL is how long enrolled certificates are valid (default 90 days).
+	CertTTL time.Duration `json:"cert_ttl,omitempty" yaml:"cert_ttl,omitempty"`
+	// TokenTTL is the default lifetime of new join tokens (default 1h).
+	TokenTTL time.Duration `json:"token_ttl,omitempty" yaml:"token_ttl,omitempty"`
 }
 
 // DistributionSettings mirrors skill.DistributionConfig in a serialisable form.
