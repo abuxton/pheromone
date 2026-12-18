@@ -32,6 +32,13 @@ loaded in **lexicographic (alphabetical) order** and merged into a single config
   when the later file's value is non-zero.
 - **Slice fields** (`twins`, `listeners`, `skills`) are **appended**: each file
   contributes its own entries to the combined list.
+- **The `ui` section** follows the same rules, with these additions:
+  - `ui.users` are matched by username, ignoring case. A user that a later file defines
+    again replaces the earlier entry; other users are added.
+  - `ui.allowed_origins` and `ui.trusted_proxies` are appended.
+  - `ui.tls` is replaced as a whole when a later file sets any TLS field.
+  - `ui.enabled: true` in any file turns the UI on; a later file cannot turn it off.
+- **Command-line flags** (`--ui-port`, `--ui-addr`, `--ui-tls-*`) override every file.
 
 This enables layered patterns such as:
 
@@ -216,6 +223,11 @@ random password the first time; `make db-psql` opens a shell on the database, an
 | `allowed_origins` | []string | `["*"]`            | CORS allowed origins |
 | `trusted_proxies` | []string | `[]`               | Reverse proxies (IP or CIDR) whose `X-Forwarded-For` header is believed. Empty: the header is ignored and the direct peer address is used |
 | `tls`             | object   | disabled           | HTTPS settings (`enabled`, `cert_file`, `key_file`, …) |
+
+With no `users`, the server creates a default `admin`/`admin` account; with no
+`secret_key`, it signs tokens with a public default. It warns at startup in the second case.
+Set both in production. Users are identified by username for now; stable user IDs are
+tracked in FEAT-11.
 
 **Behind a load balancer or ingress**, set `trusted_proxies` to the proxy addresses so per-client rate limiting (60 req/min, burst 20) sees the real client:
 

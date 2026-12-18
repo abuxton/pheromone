@@ -303,58 +303,12 @@ func runServe(args []string, globalConfigPath string) int {
 		cfg = &config.ServerConfig{}
 	}
 
-	uiCfg := cfg.UI
-	if !uiCfg.Enabled && uiCfg.Port == 0 {
-		// No explicit config – use defaults
-		uiCfg.Enabled = true
-	}
-	if uiCfg.Port == 0 {
-		uiCfg.Port = 8081
-	}
-	switch uiCfg.SecretKey {
-	case "":
-		bootstrapLog.Warn("SECURITY WARNING: ui.secret_key is not set; using insecure default. " +
-			"Set a strong random secret in your configuration before deploying to production.")
-		uiCfg.SecretKey = "pheromone-default-secret-change-in-production"
-	case "change-me-in-production":
-		bootstrapLog.Warn("SECURITY WARNING: ui.secret_key is set to the default placeholder. " +
-			"Replace it with a strong random secret before deploying to production.")
-	}
-	if len(uiCfg.Users) == 0 {
-		// Default admin:admin account when no users are configured.
-		hash, _ := api.GeneratePasswordHash("admin")
-		uiCfg.Users = []config.UIUser{
-			{Username: "admin", PasswordHash: hash, Role: "admin"},
-		}
-	}
-
-	// Apply address/port flag overrides.
-	if *uiAddr != "" {
-		uiCfg.Address = *uiAddr
-	}
-	if *uiPort != 0 {
-		uiCfg.Port = *uiPort
-	}
-
-	// Apply TLS flag overrides.  Flag-supplied cert/key takes precedence over config.
-	if *uiTLSCert != "" {
-		uiCfg.TLS.Enabled = true
-		uiCfg.TLS.CertFile = *uiTLSCert
-	}
-	if *uiTLSKey != "" {
-		uiCfg.TLS.Enabled = true
-		uiCfg.TLS.KeyFile = *uiTLSKey
-	}
-	if *uiTLSCABundle != "" {
-		uiCfg.TLS.CABundleFile = *uiTLSCABundle
-	}
-	if *uiTLSOSCertStore {
-		uiCfg.TLS.UseOSCertStore = true
-	}
-
-	// Warn if TLS is enabled but cert/key are missing.
-	if uiCfg.TLS.Enabled && (uiCfg.TLS.CertFile == "" || uiCfg.TLS.KeyFile == "") {
-		bootstrapLog.Error("TLS is enabled but ui.tls.cert_file and/or ui.tls.key_file are missing")
+	uiCfg, err := uiSettings(cfg.UI, uiFlags{
+		addr: *uiAddr, port: *uiPort,
+		tlsCert: *uiTLSCert, tlsKey: *uiTLSKey, tlsCABundle: *uiTLSCABundle, tlsOSCertStore: *uiTLSOSCertStore,
+	}, bootstrapLog)
+	if err != nil {
+		bootstrapLog.Error(err.Error())
 		return 1
 	}
 

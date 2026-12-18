@@ -175,13 +175,8 @@ func defaultUIConfig() UIConfig {
 		SecretKey:      "change-me-in-production",
 		TokenTTL:       tokenTTL,
 		AllowedOrigins: []string{"*"},
-		Users: []UIUser{
-			{
-				Username:     "admin",
-				PasswordHash: "sha256:changeme:8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918",
-				Role:         "admin",
-			},
-		},
+		// No users: the server then creates the default admin/admin account.
+		// Add users with hashes from `pheromone-server ui hash-password`.
 		// TLS is disabled by default. To enable HTTPS, set tls.enabled: true and
 		// provide the server certificate and private key in PEM format.
 		// Use tls.use_os_cert_store: true to verify client certificates against the
